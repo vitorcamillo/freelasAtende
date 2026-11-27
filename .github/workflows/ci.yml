@@ -23,4 +23,6 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      # scripts/freelas_http.py, usado pelos testes de transporte, importa curl_cffi
+      - run: pip3 install --break-system-packages curl_cffi==0.15.0
       - run: mvn -B -ntp test
