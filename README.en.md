@@ -2,7 +2,7 @@
 
 [Português](README.md) · **English**
 
-![MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green) ![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3-6DB33F?logo=springboot&logoColor=white) ![Telegram](https://img.shields.io/badge/Telegram-aprova%C3%A7%C3%A3o-26A5E4?logo=telegram&logoColor=white)
+![MIT](https://img.shields.io/badge/license-MIT-green) ![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3-6DB33F?logo=springboot&logoColor=white) ![Telegram](https://img.shields.io/badge/Telegram-approval-26A5E4?logo=telegram&logoColor=white)
 
 FreelasAtende monitors freelance marketplaces (99Freelas, Workana, Upwork, Freelancer.com and Freelancer.com.br), scores each project with AI and prepares drafts of questions and proposals. It is for freelancers who receive more opportunities than they can triage by hand. Nothing reaches the client without human approval on Telegram or the web panel, and real writes ship disabled by default.
 
@@ -10,7 +10,7 @@ FreelasAtende monitors freelance marketplaces (99Freelas, Workana, Upwork, Freel
 
 *Flow illustration: marketplaces, AI scoring and human approval before sending.*
 
-## Summary
+## Contents
 
 - [Features](#features)
 - [Quickstart](#quickstart)
@@ -111,7 +111,7 @@ All variables come from `src/main/resources/application.yml`, in the `${NAME:def
 | `TELEGRAM_SIMULATE` | Simulates Telegram delivery without calling the API | `false` |
 | **AI** | | |
 | `IA_PROVIDER` | AI provider (`openai`, `ollama`, `lmstudio`, `custom`, `openrouter`, `codex`) | `openai` |
-| `IA_MODEL` | Model scored for each project | `openrouter/free` |
+| `IA_MODEL` | Model used to score each project | `openrouter/free` |
 | `IA_BASE_URL` | Base URL of the OpenAI-compatible API | `https://api.openai.com/v1` |
 | **Database** | | |
 | `SPRING_PROFILES_ACTIVE` | Persistence profile (`local-h2`, `mysql`, `postgres`) | `local-h2` for local use |
