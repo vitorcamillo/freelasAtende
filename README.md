@@ -2,7 +2,7 @@
 
 **Português** · [English](README.en.md)
 
-![MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green) ![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3-6DB33F?logo=springboot&logoColor=white) ![Telegram](https://img.shields.io/badge/Telegram-aprova%C3%A7%C3%A3o-26A5E4?logo=telegram&logoColor=white)
+[![CI](https://github.com/vitorcamillo/freelasAtende/actions/workflows/ci.yml/badge.svg)](https://github.com/vitorcamillo/freelasAtende/actions/workflows/ci.yml) ![MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green) ![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3-6DB33F?logo=springboot&logoColor=white) ![Telegram](https://img.shields.io/badge/Telegram-aprova%C3%A7%C3%A3o-26A5E4?logo=telegram&logoColor=white)
 
 O FreelasAtende monitora marketplaces de freelance (99Freelas, Workana, Upwork, Freelancer.com e Freelancer.com.br), avalia cada projeto com IA e prepara rascunhos de perguntas e propostas. Ele serve para freelancers que recebem mais oportunidades do que conseguem triar manualmente. Nada chega ao cliente sem aprovação humana no Telegram ou no painel web, e a escrita real vem desligada por padrão.
 

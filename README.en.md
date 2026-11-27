@@ -2,7 +2,7 @@
 
 [Português](README.md) · **English**
 
-![MIT](https://img.shields.io/badge/license-MIT-green) ![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3-6DB33F?logo=springboot&logoColor=white) ![Telegram](https://img.shields.io/badge/Telegram-approval-26A5E4?logo=telegram&logoColor=white)
+[![CI](https://github.com/vitorcamillo/freelasAtende/actions/workflows/ci.yml/badge.svg)](https://github.com/vitorcamillo/freelasAtende/actions/workflows/ci.yml) ![MIT](https://img.shields.io/badge/license-MIT-green) ![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3-6DB33F?logo=springboot&logoColor=white) ![Telegram](https://img.shields.io/badge/Telegram-approval-26A5E4?logo=telegram&logoColor=white)
 
 FreelasAtende monitors freelance marketplaces (99Freelas, Workana, Upwork, Freelancer.com and Freelancer.com.br), scores each project with AI and prepares drafts of questions and proposals. It is for freelancers who receive more opportunities than they can triage by hand. Nothing reaches the client without human approval on Telegram or the web panel, and real writes ship disabled by default.
 
