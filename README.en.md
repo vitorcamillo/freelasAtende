@@ -39,7 +39,7 @@ FreelasAtende monitors freelance marketplaces (99Freelas, Workana, Upwork, Freel
 
 Requirements:
 
-- JDK 17 or newer.
+- JDK 21 or newer (the code targets Java 17 language level, but the javaDriveless dependency requires Java 21).
 - Maven 3.9 or newer.
 - Docker (optional, for the production image only).
 

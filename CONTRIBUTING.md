@@ -4,7 +4,7 @@ Contribuições são bem-vindas. Antes de abrir uma issue ou pull request, confi
 
 ## Ambiente e testes
 
-Use JDK 17 ou superior e Maven 3.9 ou superior. Para executar a suíte padrão:
+Use JDK 21 ou superior e Maven 3.9 ou superior. Para executar a suíte padrão:
 
 ```bash
 mvn test
