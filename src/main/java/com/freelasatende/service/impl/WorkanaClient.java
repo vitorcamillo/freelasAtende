@@ -191,9 +191,15 @@ class WorkanaClient {
                     .build()
             );
             if (response.statusCode() >= 400) {
+                // /roaster/search/ so responde com sessao valida: 401/403 aqui e cookie
+                // expirado, nao falha de rede. FALHA_AUTENTICACAO aciona o aviso de
+                // renovacao manual e o cooldown de sessao no PollingScheduler.
+                boolean sessaoRecusada = response.statusCode() == 401 || response.statusCode() == 403;
                 throw new MarketplaceAdapterException(
                     PlataformaFreela.WORKANA,
-                    MarketplaceAdapterErrorType.FALHA_REDE,
+                    sessaoRecusada
+                        ? MarketplaceAdapterErrorType.FALHA_AUTENTICACAO
+                        : MarketplaceAdapterErrorType.FALHA_REDE,
                     "Workana inbox retornou HTTP " + response.statusCode()
                 );
             }

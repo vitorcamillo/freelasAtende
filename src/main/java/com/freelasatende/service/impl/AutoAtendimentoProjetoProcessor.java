@@ -100,7 +100,9 @@ class AutoAtendimentoProjetoProcessor {
             if (!reivindicarProjeto(projeto, reavaliacaoExplicita)) {
                 // ACHADO-FA-CONC-02-1: outra instancia (ex.: rolling deploy) ja esta tratando
                 // este projeto; nenhuma avaliacao, acao, interacao ou notificacao desta execucao.
-                log.info("Projeto {} reivindicado por outra execucao; seguindo sem novo atendimento.",
+                // A reserva tambem falha para projeto ja concluido (foi_processado), que o
+                // discovery continua listando; a mensagem precisa cobrir os dois casos.
+                log.info("Projeto {} ja concluido ou reivindicado por outra execucao; seguindo sem novo atendimento.",
                     projeto.getId());
                 return;
             }
@@ -277,8 +279,11 @@ class AutoAtendimentoProjetoProcessor {
     }
 
     private boolean envioWorkanaBloqueadoRecentemente(Projeto projeto, ModoSistema modo) {
+        // Mesmo gate da abordagem inicial automatica, que envia em qualquer modo (inclusive
+        // ENSINAMENTO): se o cooldown exigisse modo sem aprovacao humana, ele nunca valeria
+        // em ENSINAMENTO e cada projeto novo gastaria uma avaliacao de IA ate falhar no envio.
         if (!realWriteEnabled
-            || !operationalSafetyPolicy.allowsAutomaticClientSend(modo, realWriteEnabled, realWriteSimulateEnabled)
+            || !operationalSafetyPolicy.clientWritePathEnabled(realWriteEnabled, realWriteSimulateEnabled)
             || PlataformaProjetoHelper.plataformaOuPadrao(projeto) != PlataformaFreela.WORKANA) {
             return false;
         }

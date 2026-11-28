@@ -12,10 +12,16 @@ import com.freelasatende.service.interfaceServico.AvaliadorIaService;
 import com.freelasatende.service.interfaceServico.GerenciadorConexoesService;
 import com.freelasatende.service.interfaceServico.MarketplaceAdapter;
 import com.freelasatende.service.interfaceServico.MarketplaceCapabilities;
+import com.freelasatende.model.entity.AcaoPendente;
+import com.freelasatende.model.enums.StatusAcaoPendente;
+import com.freelasatende.model.enums.TipoAcaoPendente;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -67,6 +73,49 @@ class AutoAtendimentoProjetoProcessorRoutingTest {
 
         verify(hooks).criarAbordagemInicialProjeto(projeto, ModoSistema.REGULAR);
         verify(hooks, never()).criarPropostaProjeto(projeto, ModoSistema.REGULAR);
+    }
+
+    @Test
+    void falhaRecenteDeSessaoWorkanaPausaAvaliacaoTambemEmEnsinamento() throws Exception {
+        MarketplaceAdapter adapter = mock(MarketplaceAdapter.class);
+        when(adapter.plataforma()).thenReturn(PlataformaFreela.WORKANA);
+        when(adapter.capabilities()).thenReturn(new MarketplaceCapabilities(
+            true, true, true, true, false, false, false
+        ));
+        AvaliadorIaService avaliador = mock(AvaliadorIaService.class);
+        AutoAtendimentoProjetoProcessor.Hooks hooks = mock(AutoAtendimentoProjetoProcessor.Hooks.class);
+        AcaoPendenteRepository acoes = mock(AcaoPendenteRepository.class);
+        AcaoPendente falha = AcaoPendente.builder()
+            .plataforma(PlataformaFreela.WORKANA)
+            .tipo(TipoAcaoPendente.ENVIAR_PERGUNTA)
+            .status(StatusAcaoPendente.ERRO)
+            .resumo("Abordagem inicial automatica | Oi")
+            .observacaoUsuario("Envio automatico nao executado por falha de sessao/autorizacao do marketplace. ")
+            .dataAtualizacao(LocalDateTime.now().minusMinutes(5))
+            .build();
+        when(acoes.findFirstByPlataformaAndTipoAndStatusOrderByDataAtualizacaoDesc(
+            PlataformaFreela.WORKANA, TipoAcaoPendente.ENVIAR_PERGUNTA, StatusAcaoPendente.ERRO
+        )).thenReturn(Optional.of(falha));
+        Projeto projeto = Projeto.builder().id(PlataformaFreela.WORKANA.idInterno(30L)).idExterno(30L)
+            .plataforma(PlataformaFreela.WORKANA).titulo("Site").foiProcessado(false).build();
+        AutoAtendimentoProjetoProcessor processor = new AutoAtendimentoProjetoProcessor(
+            avaliador,
+            new MarketplaceAdapterRegistry(List.of(adapter), adapter.plataforma().key()),
+            mock(ProjetoRepository.class),
+            mock(InteracaoRepository.class),
+            acoes,
+            mock(GerenciadorConexoesService.class),
+            new OperationalSafetyPolicy(),
+            mock(SystemHealthTracker.class),
+            hooks,
+            true,
+            false
+        );
+
+        processor.processarProjetoInterno(projeto, ModoSistema.ENSINAMENTO, false);
+
+        verify(avaliador, never()).avaliarProjeto(any());
+        verify(hooks, never()).criarAbordagemInicialProjeto(any(), any());
     }
 
     private AutoAtendimentoProjetoProcessor processor(
