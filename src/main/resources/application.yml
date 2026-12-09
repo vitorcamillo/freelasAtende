@@ -43,6 +43,11 @@ workana:
   worker-slug: ${WORKANA_WORKER_SLUG:}
   discovery-query: ${WORKANA_DISCOVERY_QUERY:category=it-programming&language=pt}
   max-projetos: ${WORKANA_MAX_PROJETOS:20}
+  email: ${WORKANA_EMAIL:}
+  senha: ${WORKANA_PASSWORD:}
+  driverless:
+    enabled: ${WORKANA_DRIVERLESS_ENABLED:false}
+  login-headless: ${WORKANA_LOGIN_HEADLESS:true}
 
 # Upwork - cookies-based
 upwork:

@@ -18,6 +18,23 @@ public class WorkanaConfig {
     private String workerSlug;
     private String discoveryQuery = "category=it-programming&language=pt";
     private int maxProjetos = 20;
+    /** Credenciais para login automatico via Chrome real (WorkanaLoginDriverless). */
+    private String email;
+    private String senha;
+    /** Executa o Chrome de login em modo headless (sem janela). Padrao: true. */
+    private boolean loginHeadless = true;
+
+    public String getEmail() {
+        return email == null ? "" : email.trim();
+    }
+
+    public String getSenha() {
+        return senha == null ? "" : senha;
+    }
+
+    public boolean isLoginHeadless() {
+        return loginHeadless;
+    }
 
     public String getUrlBase() {
         if (urlBase == null || urlBase.isBlank()) {

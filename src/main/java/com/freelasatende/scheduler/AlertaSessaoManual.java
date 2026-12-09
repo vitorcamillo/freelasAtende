@@ -61,7 +61,12 @@ class AlertaSessaoManual {
             String orientacao = plataforma == PlataformaFreela.FREELANCER_BR
                 ? "Este site fica atras do Cloudflare e nao renova sozinho. Faca login no navegador "
                     + "e me peca para atualizar os cookies (veja docs/COOKIES_FREELANCER_BR.md)."
-                : "A sessao desta plataforma usa cookies manuais. Atualize o arquivo de cookies antes de retomar.";
+                : plataforma == PlataformaFreela.WORKANA
+                    ? "A sessao desta plataforma usa cookies manuais. "
+                        + "O login automatico (quando habilitado) nao conseguiu renovar a sessao, por exemplo "
+                        + "porque o Cloudflare pediu verificacao humana. Atualize o arquivo de cookies "
+                        + "(WORKANA_COOKIES_PATH) antes de retomar."
+                    : "A sessao desta plataforma usa cookies manuais. Atualize o arquivo de cookies antes de retomar.";
             telegramService.enviarNotificacao(
                 "Sessao " + plataforma.label() + " expirada.\n\n" + orientacao);
         } catch (Exception e) {

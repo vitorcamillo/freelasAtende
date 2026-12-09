@@ -4,7 +4,8 @@ enum MarketplaceLoginTarget {
     FREELAS_99,
     UPWORK,
     FREELANCER,
-    FREELANCER_BR;
+    FREELANCER_BR,
+    WORKANA;
 
     static MarketplaceLoginTarget fromOrigem(String origem) {
         String key = origem;
@@ -21,6 +22,9 @@ enum MarketplaceLoginTarget {
         }
         if ("FREELANCER".equalsIgnoreCase(key)) {
             return FREELANCER;
+        }
+        if ("WORKANA".equalsIgnoreCase(key)) {
+            return WORKANA;
         }
         return FREELAS_99;
     }

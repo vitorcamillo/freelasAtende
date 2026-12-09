@@ -189,7 +189,7 @@ Decisões principais:
 | Freelancer.com.br | Descoberta pela listagem pública do site por HTTP, com fallback para Chrome residente aguardando passivamente a verificação do Cloudflare (se não liberar, o ciclo é pulado). Inbox com cookies importados manualmente (`docs/COOKIES_FREELANCER_BR.md`). |
 | Upwork | Login automático com credenciais e OTP lido do Gmail (somente leitura); cookies importados manualmente como alternativa. |
 | Freelancer.com | Login automático com credenciais; cookies importados manualmente como alternativa. |
-| Workana | Cookies importados manualmente. |
+| Workana | Login automático opcional (WORKANA_DRIVERLESS_ENABLED=true); se o Cloudflare pedir verificação humana, cookies importados manualmente. |
 
 ## Testes
 

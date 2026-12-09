@@ -336,11 +336,16 @@ public class PollingScheduler {
     }
 
     private void registrarSessaoInvalida(PlataformaFreela plataforma, String origem) {
-        log.warn("Não está logado em {}, tentando renovar sessão", plataforma.label());
         DashboardController.enviarLog("WARN", "Sessao " + plataforma.label() + " nao autenticada");
         if (exigeLoginManual(plataforma)) {
-            avisarRenovacaoManual(plataforma);
+            boolean auto = loginAssistidoAutoTrigger.loginAutomaticoDisponivel(plataforma.key());
+            log.warn(auto ? "Sessao {} invalida, tentando renovar" : "Sessao {} invalida; aguardando cookies manuais", plataforma.label());
+            if (auto) {
+                loginAssistidoAutoTrigger.dispararSeSessaoInvalida(origem + ":" + plataforma.key());
+            }
+            avisarRenovacaoManual(plataforma); // rede de seguranca se o login automatico falhar
         } else {
+            log.warn("Não está logado em {}, tentando renovar sessão", plataforma.label());
             loginAssistidoAutoTrigger.dispararSeSessaoInvalida(origem + ":" + plataforma.key());
         }
         long proxima = System.currentTimeMillis() + Math.max(30, sessaoInvalidaCooldownSegundos) * 1000;
@@ -350,7 +355,7 @@ public class PollingScheduler {
     /**
      * Plataformas cuja sessao nao pode ser renovada por automacao (ex.: Cloudflare
      * Managed Challenge no Freelancer.com.br). Nesses casos avisamos o usuario para
-     * capturar novos cookies manualmente.
+     * capturar novos cookies manualmente (Workana tenta antes o login automatico, se habilitado).
      */
     private boolean exigeLoginManual(PlataformaFreela plataforma) {
         // O Freelancer.com.br saiu daqui: o login dele (/login + POST /conecte-se)

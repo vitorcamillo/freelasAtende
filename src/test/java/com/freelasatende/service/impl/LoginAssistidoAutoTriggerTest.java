@@ -4,7 +4,10 @@ import com.freelasatende.scheduler.PollingScheduler;
 import com.freelasatende.service.interfaceServico.AutenticacaoService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -29,6 +32,7 @@ class LoginAssistidoAutoTriggerTest {
             login99Provider,
             upworkProvider,
             freelancerProvider,
+            provider(),
             provider(),
             autenticacao99,
             schedulerProvider
@@ -55,6 +59,7 @@ class LoginAssistidoAutoTriggerTest {
             upworkProvider,
             freelancerProvider,
             provider(),
+            provider(),
             mock(AutenticacaoService.class),
             provider()
         );
@@ -62,6 +67,55 @@ class LoginAssistidoAutoTriggerTest {
         trigger.executarLogin("polling:FREELANCER");
 
         verify(loginFreelancer).executarLogin();
+    }
+
+    @Test
+    void sessaoWorkanaUsaLoginWorkana() {
+        LoginJavaDriverless login99 = mock(LoginJavaDriverless.class);
+        ObjectProvider<LoginJavaDriverless> login99Provider = provider();
+        ObjectProvider<WorkanaLoginDriverless> workanaProvider = provider();
+        WorkanaLoginDriverless loginWorkana = mock(WorkanaLoginDriverless.class);
+        when(login99Provider.getIfAvailable()).thenReturn(login99);
+        when(workanaProvider.getIfAvailable()).thenReturn(loginWorkana);
+        when(loginWorkana.executarLogin()).thenReturn(true);
+
+        LoginAssistidoAutoTrigger trigger = new LoginAssistidoAutoTrigger(
+            login99Provider,
+            provider(),
+            provider(),
+            provider(),
+            workanaProvider,
+            mock(AutenticacaoService.class),
+            provider()
+        );
+
+        trigger.executarLogin("inbox:WORKANA");
+
+        verify(loginWorkana).executarLogin();
+        verify(login99, never()).executarLogin();
+    }
+
+    @Test
+    void loginAutomaticoWorkanaSoDisponivelComBean() {
+        ObjectProvider<WorkanaLoginDriverless> workanaProvider = provider();
+        when(workanaProvider.getIfAvailable()).thenReturn(null);
+
+        LoginAssistidoAutoTrigger trigger = new LoginAssistidoAutoTrigger(
+            provider(),
+            provider(),
+            provider(),
+            provider(),
+            workanaProvider,
+            mock(AutenticacaoService.class),
+            provider()
+        );
+        ReflectionTestUtils.setField(trigger, "autoLoginEnabled", true);
+
+        assertFalse(trigger.loginAutomaticoDisponivel("WORKANA"));
+
+        when(workanaProvider.getIfAvailable()).thenReturn(mock(WorkanaLoginDriverless.class));
+
+        assertTrue(trigger.loginAutomaticoDisponivel("WORKANA"));
     }
 
     @SuppressWarnings("unchecked")

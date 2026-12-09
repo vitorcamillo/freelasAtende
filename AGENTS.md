@@ -5,7 +5,7 @@
 | Plataforma | Login | Sessao | Capacidades |
 |---|---|---|---|
 | 99Freelas | Cookies manuais (desafio exige humano) | cookies auto | discovery, inbox, msg, pergunta, proposta |
-| Workana | cookies | cookies | discovery, inbox, msg, pergunta |
+| Workana | Auto opcional (driverless; WORKANA_DRIVERLESS_ENABLED=true + WORKANA_EMAIL/WORKANA_PASSWORD). Se o Cloudflare exigir humano, cai para cookies manuais | cookies | discovery, inbox, msg, pergunta |
 | Upwork | Auto (driverless + senha + pergunta seguranca + OTP Gmail) | cookies auto | discovery, inbox, msg, pergunta |
 | Freelancer.com | Auto (driverless) | cookies auto | discovery, inbox, msg, pergunta |
 | Freelancer.com.br | Discovery: **Auto** (listagem `/projetos` via Chrome real). Inbox: **MANUAL** (Cloudflare) | cookies manuais | discovery, inbox, msg, pergunta, proposta |

@@ -21,6 +21,7 @@ public class LoginAssistidoAutoTrigger {
     private final ObjectProvider<UpworkLoginDriverless> upworkLoginDriverless;
     private final ObjectProvider<FreelancerLoginDriverless> freelancerLoginDriverless;
     private final ObjectProvider<FreelancerBrBrowser> freelancerBrBrowser;
+    private final ObjectProvider<WorkanaLoginDriverless> workanaLoginDriverless;
     private final AutenticacaoService autenticacaoService;
     // ObjectProvider evita dependencia circular: PollingScheduler ja depende deste bean.
     private final ObjectProvider<PollingScheduler> pollingSchedulerProvider;
@@ -121,6 +122,11 @@ public class LoginAssistidoAutoTrigger {
         }
     }
 
+    /** true se existe login automatico habilitado para a plataforma (ex.: "WORKANA"). */
+    public boolean loginAutomaticoDisponivel(String plataformaKey) {
+        return autoLoginEnabled && loginDisponivel(plataformaKey);
+    }
+
     private boolean loginDisponivel(String origem) {
         MarketplaceLoginTarget target = MarketplaceLoginTarget.fromOrigem(origem);
         if (target == MarketplaceLoginTarget.UPWORK) {
@@ -131,6 +137,9 @@ public class LoginAssistidoAutoTrigger {
         }
         if (target == MarketplaceLoginTarget.FREELANCER) {
             return freelancerLoginDriverless.getIfAvailable() != null;
+        }
+        if (target == MarketplaceLoginTarget.WORKANA) {
+            return workanaLoginDriverless.getIfAvailable() != null;
         }
         return loginJavaDriverless.getIfAvailable() != null;
     }
@@ -151,6 +160,12 @@ public class LoginAssistidoAutoTrigger {
         }
         if (target == MarketplaceLoginTarget.FREELANCER) {
             FreelancerLoginDriverless login = freelancerLoginDriverless.getIfAvailable();
+            boolean executado = login != null && login.executarLogin();
+            return new ResultadoLogin(executado, executado);
+        }
+        if (target == MarketplaceLoginTarget.WORKANA) {
+            // So retorna true com sessao validada em /messages e cookies gravados.
+            WorkanaLoginDriverless login = workanaLoginDriverless.getIfAvailable();
             boolean executado = login != null && login.executarLogin();
             return new ResultadoLogin(executado, executado);
         }
