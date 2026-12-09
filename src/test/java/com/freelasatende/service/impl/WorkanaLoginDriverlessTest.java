@@ -70,6 +70,11 @@ class WorkanaLoginDriverlessTest {
             "https://www.workana.com/messages",
             "Just a moment...",
             ""));
+        // Captcha em /messages nao conta como sessao valida (cookies nao sao gravados).
+        assertFalse(WorkanaLoginDriverless.autenticado(
+            "https://www.workana.com/messages",
+            "Mensagens",
+            "<div class=\"g-recaptcha\" data-sitekey=\"x\"></div>"));
     }
 
     @Test

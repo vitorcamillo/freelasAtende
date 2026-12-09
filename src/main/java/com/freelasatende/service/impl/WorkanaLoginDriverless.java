@@ -234,7 +234,8 @@ public class WorkanaLoginDriverless {
         if (u.contains("/login") || u.contains("/signup") || u.contains("/register") || u.contains("challenge")) {
             return false;
         }
-        return !pareceDesafioCloudflare(titulo, html);
+        // Captcha na pagina final tambem nao e sessao valida: nao grava cookies.
+        return !pareceDesafioCloudflare(titulo, html) && !pareceCaptcha(html);
     }
 
     /** Grava os cookies de forma atomica; nunca destroi o arquivo anterior em caso de falha. */
