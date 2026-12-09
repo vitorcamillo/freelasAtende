@@ -45,6 +45,13 @@ import java.util.concurrent.TimeUnit;
 public class WorkanaLoginDriverless {
 
     private static final long PRAZO_DESAFIO_MILLIS = 30_000L;
+    /** Marcas que so aparecem logado (link de sair). Sem nenhuma, a sessao nao e considerada valida. */
+    private static final String[] MARCAS_SESSAO = {
+        "/logout", "logout", "log out", "sign out", "cerrar sesión", "encerrar sessão"
+    };
+
+    /** Prazo de espera do desafio Cloudflare; ajustavel so em teste. */
+    long prazoDesafioMillis = PRAZO_DESAFIO_MILLIS;
 
     private static final String[] EMAIL_SELECTORS = {
         "input[name='email']",
@@ -154,7 +161,8 @@ public class WorkanaLoginDriverless {
         }
     }
 
-    private JavaDriverless abrirChrome() throws Exception {
+    /** Abre o Chrome real; package-private para o teste do fluxo usar um navegador simulado. */
+    JavaDriverless abrirChrome() throws Exception {
         ChromeOptions options = new ChromeOptions();
         options.addArgument("--start-maximized");
         options.addArgument("--no-sandbox");
@@ -181,7 +189,7 @@ public class WorkanaLoginDriverless {
      * Retorna false se o prazo estourar.
      */
     private boolean aguardarSemDesafio(JavaDriverless driver) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + PRAZO_DESAFIO_MILLIS;
+        long deadline = System.currentTimeMillis() + prazoDesafioMillis;
         while (System.currentTimeMillis() < deadline) {
             if (!pareceDesafioCloudflare(titulo(driver), html(driver))) {
                 return true;
@@ -234,8 +242,20 @@ public class WorkanaLoginDriverless {
         if (u.contains("/login") || u.contains("/signup") || u.contains("/register") || u.contains("challenge")) {
             return false;
         }
-        // Captcha na pagina final tambem nao e sessao valida: nao grava cookies.
-        return !pareceDesafioCloudflare(titulo, html) && !pareceCaptcha(html);
+        if (pareceDesafioCloudflare(titulo, html) || pareceCaptcha(html)) {
+            return false;
+        }
+        // Exige evidencia positiva: pagina vazia, de erro ou com formulario de senha nao e sessao.
+        String h = minusculo(html);
+        if (h.isBlank() || h.contains("type=\"password\"") || h.contains("type='password'")) {
+            return false;
+        }
+        for (String marca : MARCAS_SESSAO) {
+            if (h.contains(marca)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Grava os cookies de forma atomica; nunca destroi o arquivo anterior em caso de falha. */

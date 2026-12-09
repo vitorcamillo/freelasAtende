@@ -3,12 +3,14 @@ package com.freelasatende.service.impl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.freelasatende.config.WorkanaConfig;
 import com.freelasatende.service.interfaceServico.TelegramService;
+import io.github.selenium.javaDriverless.JavaDriverless;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.ObjectProvider;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -16,15 +18,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Cobre o que da para testar sem Chrome: heuristicas de desafio/captcha/sessao e a
  * gravacao atomica (e nao destrutiva) do arquivo de cookies da Workana.
  */
 class WorkanaLoginDriverlessTest {
+
+    private static final String LOGADO = "<html><a href=\"/logout\">Sair</a></html>";
 
     @TempDir
     Path tempDir;
@@ -56,7 +62,13 @@ class WorkanaLoginDriverlessTest {
         assertTrue(WorkanaLoginDriverless.autenticado(
             "https://www.workana.com/messages",
             "Mensagens",
-            "<html></html>"));
+            LOGADO));
+        // Sem evidencia positiva de sessao: vazio, erro ou formulario de senha.
+        assertFalse(WorkanaLoginDriverless.autenticado("https://www.workana.com/messages", "Mensagens", ""));
+        assertFalse(WorkanaLoginDriverless.autenticado(
+            "https://www.workana.com/messages", "Erro 500", "<html><h1>Algo deu errado</h1></html>"));
+        assertFalse(WorkanaLoginDriverless.autenticado(
+            "https://www.workana.com/messages", "Entrar", "<input type=\"password\"><a href=\"/logout\">"));
         assertFalse(WorkanaLoginDriverless.autenticado(
             "https://www.workana.com/login",
             "Login",
@@ -127,6 +139,125 @@ class WorkanaLoginDriverlessTest {
         assertEquals(
             Map.of("antigo", "1"),
             WorkanaClientSupport.carregarCookies(config, new ObjectMapper()));
+    }
+
+    @Test
+    void desafioCloudflareAbortaSemGravarCookies() throws Exception {
+        Path arquivo = tempDir.resolve("workana-cookies.json");
+        Files.writeString(arquivo, "{\"antigo\":\"1\"}");
+        WorkanaConfig config = configComCookies(arquivo);
+        ChromeSessaoLock lock = mock(ChromeSessaoLock.class);
+        when(lock.adquirir(anyString())).thenReturn(true);
+        JavaDriverless driver = navegador(
+            "https://www.workana.com/login",
+            "Just a moment...",
+            "<div class=\"cf-turnstile\"></div>");
+
+        assertFalse(loginCom(config, lock, driver).executarLogin());
+
+        assertEquals(Map.of("antigo", "1"), WorkanaClientSupport.carregarCookies(config, new ObjectMapper()));
+        verify(driver, never()).getCookies();
+        verify(lock).liberar();
+        verify(driver).quit();
+    }
+
+    @Test
+    void captchaNoLoginAbortaSemGravarCookies() throws Exception {
+        Path arquivo = tempDir.resolve("workana-cookies.json");
+        Files.writeString(arquivo, "{\"antigo\":\"1\"}");
+        WorkanaConfig config = configComCookies(arquivo);
+        ChromeSessaoLock lock = mock(ChromeSessaoLock.class);
+        when(lock.adquirir(anyString())).thenReturn(true);
+        JavaDriverless driver = navegador(
+            "https://www.workana.com/login",
+            "Entrar",
+            "<div class=\"g-recaptcha\"></div>");
+
+        assertFalse(loginCom(config, lock, driver).executarLogin());
+
+        assertEquals(Map.of("antigo", "1"), WorkanaClientSupport.carregarCookies(config, new ObjectMapper()));
+        verify(driver, never()).getCookies();
+        verify(lock).liberar();
+        verify(driver).quit();
+    }
+
+    @Test
+    void captchaEmMessagesAbortaSemGravarCookies() throws Exception {
+        Path arquivo = tempDir.resolve("workana-cookies.json");
+        Files.writeString(arquivo, "{\"antigo\":\"1\"}");
+        WorkanaConfig config = configComCookies(arquivo);
+        ChromeSessaoLock lock = mock(ChromeSessaoLock.class);
+        when(lock.adquirir(anyString())).thenReturn(true);
+        JavaDriverless driver = navegador(
+            "https://www.workana.com/messages",
+            "Mensagens",
+            "<div class=\"g-recaptcha\"></div>" + LOGADO);
+
+        assertFalse(loginCom(config, lock, driver).executarLogin());
+
+        assertEquals(Map.of("antigo", "1"), WorkanaClientSupport.carregarCookies(config, new ObjectMapper()));
+        verify(driver, never()).getCookies();
+        verify(lock).liberar();
+        verify(driver).quit();
+    }
+
+    @Test
+    void sessaoValidaGravaCookies() throws Exception {
+        Path arquivo = tempDir.resolve("workana-cookies.json");
+        WorkanaConfig config = configComCookies(arquivo);
+        ChromeSessaoLock lock = mock(ChromeSessaoLock.class);
+        when(lock.adquirir(anyString())).thenReturn(true);
+        JavaDriverless driver = navegador("https://www.workana.com/messages", "Mensagens", LOGADO);
+        when(driver.getCookies()).thenReturn(List.of(Map.of("name", "sessid", "value", "abc")));
+
+        assertTrue(loginCom(config, lock, driver).executarLogin());
+
+        assertEquals(Map.of("sessid", "abc"), WorkanaClientSupport.carregarCookies(config, new ObjectMapper()));
+    }
+
+    private WorkanaConfig configComCookies(Path arquivo) {
+        WorkanaConfig config = new WorkanaConfig();
+        config.setEmail("u@example.com");
+        config.setSenha("x");
+        config.setCookiesArquivo(arquivo.toString());
+        return config;
+    }
+
+    private JavaDriverless navegador(String url, String titulo, String html) throws Exception {
+        JavaDriverless driver = mock(JavaDriverless.class);
+        when(driver.getCurrentUrl()).thenReturn(url);
+        when(driver.executeScript(anyString())).thenAnswer(inv -> {
+            String script = inv.getArgument(0, String.class);
+            if ("return document.title".equals(script)) {
+                return titulo;
+            }
+            if ("return document.documentElement.outerHTML".equals(script)) {
+                return html;
+            }
+            return null;
+        });
+        return driver;
+    }
+
+    @SuppressWarnings("unchecked")
+    private WorkanaLoginDriverless loginCom(WorkanaConfig config, ChromeSessaoLock lock, JavaDriverless driver) {
+        ObjectProvider<TelegramService> telegramProvider = mock(ObjectProvider.class);
+        WorkanaLoginDriverless login = new WorkanaLoginDriverless(
+            config,
+            new ObjectMapper(),
+            mock(MfaCodeInbox.class),
+            telegramProvider,
+            mock(GmailOtpReader.class),
+            lock
+        ) {
+            @Override
+            JavaDriverless abrirChrome() {
+                return driver;
+            }
+        };
+        // 0 faria o laco de aguardarSemDesafio nao executar e abortar sempre; 1s evita os 30s.
+        login.prazoDesafioMillis = 1_000L;
+        return login;
     }
 
     @SuppressWarnings("unchecked")
