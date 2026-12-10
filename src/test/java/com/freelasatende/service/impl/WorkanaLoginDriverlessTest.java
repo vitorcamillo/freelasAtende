@@ -6,12 +6,16 @@ import com.freelasatende.service.interfaceServico.TelegramService;
 import io.github.selenium.javaDriverless.JavaDriverless;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,6 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -69,6 +76,12 @@ class WorkanaLoginDriverlessTest {
             "https://www.workana.com/messages", "Erro 500", "<html><h1>Algo deu errado</h1></html>"));
         assertFalse(WorkanaLoginDriverless.autenticado(
             "https://www.workana.com/messages", "Entrar", "<input type=\"password\"><a href=\"/logout\">"));
+        assertFalse(WorkanaLoginDriverless.autenticado(
+            "https://www.workana.com/messages", "Entrar", "<input type=password><a href='/logout'>Sair</a>"));
+        assertFalse(WorkanaLoginDriverless.autenticado(
+            "https://www.workana.com/messages", "Mensagens", "<script>var logout=false;</script>"));
+        assertFalse(WorkanaLoginDriverless.autenticado(
+            "https://www.workana.com/messages", "Mensagens", "<p>logout</p>"));
         assertFalse(WorkanaLoginDriverless.autenticado(
             "https://www.workana.com/login",
             "Login",
@@ -213,6 +226,64 @@ class WorkanaLoginDriverlessTest {
         assertTrue(loginCom(config, lock, driver).executarLogin());
 
         assertEquals(Map.of("sessid", "abc"), WorkanaClientSupport.carregarCookies(config, new ObjectMapper()));
+    }
+
+    @Test
+    void loginPreencheEnviaValidaMessagesPersisteCookiesEEncerra() throws Exception {
+        Path arquivo = tempDir.resolve("workana-cookies.json");
+        WorkanaConfig config = configComCookies(arquivo);
+        config.setEmail("teste@example.com");
+        config.setSenha("senha-de-teste");
+        ChromeSessaoLock lock = mock(ChromeSessaoLock.class);
+        when(lock.adquirir(anyString())).thenReturn(true);
+        JavaDriverless driver = mock(JavaDriverless.class);
+        AtomicReference<String> url = new AtomicReference<>();
+        AtomicBoolean enviado = new AtomicBoolean();
+        List<String> navegacoes = new ArrayList<>();
+        doAnswer(inv -> {
+            String destino = inv.getArgument(0, String.class);
+            navegacoes.add(destino);
+            url.set(destino);
+            return null;
+        }).when(driver).get(anyString());
+        when(driver.getCurrentUrl()).thenAnswer(inv -> url.get());
+        when(driver.getCookies()).thenReturn(List.of(Map.of("name", "sessid", "value", "novo")));
+        when(driver.executeScript(anyString())).thenAnswer(inv -> {
+            String script = inv.getArgument(0, String.class);
+            if ("return document.title".equals(script)) {
+                return "Workana";
+            }
+            if ("return document.documentElement.outerHTML".equals(script)) {
+                return url.get().endsWith("/messages")
+                    ? LOGADO
+                    : "<form><input name=email><input type=password><button>Entrar</button></form>";
+            }
+            if (script.contains("document.querySelectorAll")
+                && (script.contains("input[name=\\'email\\']") || script.contains("input[name=\\'password\\']"))) {
+                return true;
+            }
+            if (script.contains("btn.click()")) {
+                enviado.set(true);
+            }
+            return false;
+        });
+        WorkanaLoginDriverless login = loginCom(config, lock, driver);
+
+        assertTrue(login.executarLogin());
+
+        assertEquals(List.of("https://www.workana.com/login", "https://www.workana.com/messages"), navegacoes);
+        assertTrue(enviado.get());
+        assertEquals(Map.of("sessid", "novo"), WorkanaClientSupport.carregarCookies(config, new ObjectMapper()));
+        ArgumentCaptor<String> scripts = ArgumentCaptor.forClass(String.class);
+        verify(driver, atLeastOnce()).executeScript(scripts.capture());
+        String scriptsExecutados = String.join("\n", scripts.getAllValues());
+        assertTrue(scriptsExecutados.contains("teste@example.com"));
+        assertTrue(scriptsExecutados.contains("senha-de-teste"));
+        verify(driver).quit();
+        verify(lock).liberar();
+        var ordem = inOrder(driver);
+        ordem.verify(driver).get("https://www.workana.com/login");
+        ordem.verify(driver).get("https://www.workana.com/messages");
     }
 
     private WorkanaConfig configComCookies(Path arquivo) {

@@ -8,6 +8,9 @@ import io.github.selenium.javaDriverless.types.BrowserFingerprintProfile;
 import io.github.selenium.javaDriverless.types.ChromeOptions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -45,7 +48,7 @@ import java.util.concurrent.TimeUnit;
 public class WorkanaLoginDriverless {
 
     private static final long PRAZO_DESAFIO_MILLIS = 30_000L;
-    /** Marcas que so aparecem logado (link de sair). Sem nenhuma, a sessao nao e considerada valida. */
+    /** Rotulos de controles de sair. Texto em scripts e conteudo generico nao valida sessao. */
     private static final String[] MARCAS_SESSAO = {
         "/logout", "logout", "log out", "sign out", "cerrar sesión", "encerrar sessão"
     };
@@ -246,13 +249,16 @@ public class WorkanaLoginDriverless {
             return false;
         }
         // Exige evidencia positiva: pagina vazia, de erro ou com formulario de senha nao e sessao.
-        String h = minusculo(html);
-        if (h.isBlank() || h.contains("type=\"password\"") || h.contains("type='password'")) {
+        Document document = Jsoup.parse(html == null ? "" : html);
+        if (!document.select("input[type=password]").isEmpty()) {
             return false;
         }
-        for (String marca : MARCAS_SESSAO) {
-            if (h.contains(marca)) {
-                return true;
+        for (Element controle : document.select("a[href], button, input[type=submit], input[type=button]")) {
+            String evidencia = minusculo(controle.attr("href") + " " + controle.text() + " " + controle.attr("value"));
+            for (String marca : MARCAS_SESSAO) {
+                if (evidencia.contains(marca)) {
+                    return true;
+                }
             }
         }
         return false;
