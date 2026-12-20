@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.freelasatende.config.WorkanaConfig;
 import com.freelasatende.service.interfaceServico.TelegramService;
 import io.github.selenium.javaDriverless.JavaDriverless;
-import io.github.selenium.javaDriverless.types.BrowserFingerprintProfile;
 import io.github.selenium.javaDriverless.types.ChromeOptions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -47,7 +46,7 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class WorkanaLoginDriverless {
 
-    private static final long PRAZO_DESAFIO_MILLIS = 30_000L;
+    private static final long PRAZO_DESAFIO_MILLIS = 60_000L;
     /** Rotulos de controles de sair. Texto em scripts e conteudo generico nao valida sessao. */
     private static final String[] MARCAS_SESSAO = {
         "/logout", "logout", "log out", "sign out", "cerrar sesión", "encerrar sessão"
@@ -178,7 +177,10 @@ public class WorkanaLoginDriverless {
             options.addArgument("--window-size=1440,900");
             options.addArgument("--disable-gpu");
         }
-        options.setFingerprintProfile(BrowserFingerprintProfile.brLinux());
+        // Perfil honesto (WebGL/canvas reais), o mesmo do Freelancer.com.br: o brLinux()
+        // anuncia uma GTX 1650 que nao bate com o renderer real do container e o
+        // Cloudflare trata como bot, deixando o desafio preso em "Um momento...".
+        options.setFingerprintProfile(FreelancerBrBrowser.perfilDoNavegador());
         try {
             return new JavaDriverless("WorkanaLogin", options, true);
         } catch (Exception e) {
@@ -221,7 +223,9 @@ public class WorkanaLoginDriverless {
         }
         String h = minusculo(html);
         return h.contains("challenges.cloudflare.com")
-            || h.contains("/cdn-cgi/challenge-platform")
+            // "/cdn-cgi/challenge-platform" NAO serve: o Cloudflare injeta esse script em
+            // toda pagina normal (inclusive o form de login). _cf_chl_opt so existe no desafio.
+            || h.contains("_cf_chl_opt")
             || h.contains("cf-turnstile");
     }
 

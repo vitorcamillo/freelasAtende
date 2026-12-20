@@ -54,6 +54,12 @@ class WorkanaLoginDriverlessTest {
             "Workana - Login",
             "<form><input name=\"email\"></form>"));
         assertFalse(WorkanaLoginDriverless.pareceDesafioCloudflare(null, null));
+        // Script de bot-management em pagina normal (medido no /login real) nao e desafio.
+        assertFalse(WorkanaLoginDriverless.pareceDesafioCloudflare("Acesse sua Conta | Workana",
+            "<form><input type=\"password\"></form>"
+                + "<script src=\"/cdn-cgi/challenge-platform/scripts/jsd/main.js\"></script>"));
+        assertTrue(WorkanaLoginDriverless.pareceDesafioCloudflare("Workana",
+            "<script>window._cf_chl_opt={cType:'managed'};</script>"));
     }
 
     @Test
@@ -326,7 +332,7 @@ class WorkanaLoginDriverlessTest {
                 return driver;
             }
         };
-        // 0 faria o laco de aguardarSemDesafio nao executar e abortar sempre; 1s evita os 30s.
+        // 0 faria o laco de aguardarSemDesafio nao executar e abortar sempre; 1s evita os 60s.
         login.prazoDesafioMillis = 1_000L;
         return login;
     }
@@ -342,5 +348,15 @@ class WorkanaLoginDriverlessTest {
             mock(GmailOtpReader.class),
             lock
         );
+    }
+
+    @Test
+    void perfilDoLoginTemWebglECanvasReaisSemGpuInventada() {
+        // brLinux() anuncia GTX 1650 falsa; o Cloudflare da Workana trava nesse desafio.
+        var perfil = FreelancerBrBrowser.perfilDoNavegador();
+        assertEquals("br-docker-server-xvfb", perfil.name);
+        assertEquals("real", perfil.webgl.mode);
+        assertEquals("real", perfil.canvas.mode);
+        assertEquals("pt-BR", perfil.locale);
     }
 }

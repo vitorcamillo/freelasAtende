@@ -415,7 +415,8 @@ class FreelancerBrBrowser {
      * <p>O fallback para brLinux() existe so para ambientes sem o recurso no
      * classpath (dev local fora da imagem).</p>
      */
-    private BrowserFingerprintProfile perfilDoNavegador() {
+    /** Tambem usado pelo login da Workana, atras do mesmo Cloudflare. */
+    static BrowserFingerprintProfile perfilDoNavegador() {
         try {
             return BrowserFingerprintProfile.fromJson(extrairPerfilParaTemp());
         } catch (Exception e) {
