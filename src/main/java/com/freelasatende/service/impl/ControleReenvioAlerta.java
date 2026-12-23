@@ -1,7 +1,6 @@
 package com.freelasatende.service.impl;
 
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.function.LongSupplier;
 
@@ -16,7 +15,6 @@ final class ControleReenvioAlerta {
     static final int MAX_TENTATIVAS = 15;
     private static final long NANOS_POR_MINUTO = 60_000_000_000L;
     private static final long ESPERA_MAXIMA_MINUTOS = 240L;
-    private static final long LIMITE_LIMPEZA_NANOS = 24L * 60 * 60 * 1_000_000_000L;
 
     private final LongSupplier relogioNanos;
     private final Map<String, Falha> falhas = new HashMap<>();
@@ -39,7 +37,6 @@ final class ControleReenvioAlerta {
 
     synchronized boolean registrarFalha(String chave) {
         long agora = relogioNanos.getAsLong();
-        removerExpiradas(agora);
         Falha atual = falhas.get(chave);
         int total = atual == null ? 1 : atual.total() + 1;
         if (total >= MAX_TENTATIVAS) {
@@ -53,16 +50,6 @@ final class ControleReenvioAlerta {
 
     synchronized void esquecer(String chave) {
         falhas.remove(chave);
-    }
-
-    private void removerExpiradas(long agora) {
-        Iterator<Map.Entry<String, Falha>> iterador = falhas.entrySet().iterator();
-        while (iterador.hasNext()) {
-            Falha falha = iterador.next().getValue();
-            if (agora - falha.proximaNanos() > LIMITE_LIMPEZA_NANOS) {
-                iterador.remove();
-            }
-        }
     }
 
     private static long esperaMinutos(int total) {

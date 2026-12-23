@@ -1,5 +1,9 @@
 package com.freelasatende.service.impl;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.freelasatende.model.dto.ConversaResumo;
 import com.freelasatende.model.dto.MensagemConversa;
 import com.freelasatende.model.entity.Projeto;
@@ -11,9 +15,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -149,7 +156,7 @@ class ContatoLiberadoNotificadorTest {
     }
 
     @Test
-    @DisplayName("na 15a falha desiste sem apagar o registro do banco")
+    @DisplayName("mesmo apos pausa longa, a 15a falha preserva o registro e gera um unico erro sem dados do cliente")
     void desisteNaDecimaQuintaFalha() {
         long[] relogio = {0L};
         ControleReenvioAlerta controle = new ControleReenvioAlerta(() -> relogio[0]);
@@ -157,11 +164,30 @@ class ContatoLiberadoNotificadorTest {
         when(hooks.alertarContatoLiberado(anyString())).thenReturn(false);
         MensagemConversa pendente = mensagem(5L, AVISO, true, false);
 
-        for (int tentativa = 0; tentativa < ControleReenvioAlerta.MAX_TENTATIVAS; tentativa++) {
+        Logger logger = (Logger) LoggerFactory.getLogger(ContatoLiberadoNotificador.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            for (int tentativa = 1; tentativa <= 14; tentativa++) {
+                ContatoLiberadoNotificador.notificar(
+                    conversa, projeto, List.of(pendente), ModoSistema.LIVRE, interacaoRepository, hooks, controle);
+                relogio[0] += Duration.ofHours(5).toNanos();
+            }
+            assertThat(logs.list).noneMatch(evento -> evento.getLevel() == Level.ERROR);
+            relogio[0] += Duration.ofHours(24).toNanos();
             ContatoLiberadoNotificador.notificar(
                 conversa, projeto, List.of(pendente), ModoSistema.LIVRE, interacaoRepository, hooks, controle);
-            relogio[0] += 300L * 60_000_000_000L;
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
         }
+
+        assertThat(logs.list).filteredOn(evento -> evento.getLevel() == Level.ERROR)
+            .extracting(ILoggingEvent::getFormattedMessage)
+            .containsExactly("[FREELANCER_BR][CONTATO] alerta da conversa 77 desistiu apos 15 tentativas sem confirmacao do Telegram");
+        assertThat(logs.list).allSatisfy(evento -> assertThat(evento.getFormattedMessage())
+            .doesNotContain("Pedro Henrique", "pedro@empresa.com", "(11) 98765-4321"));
 
         verify(hooks, times(15)).registrarInteracao(
             eq(PlataformaFreela.FREELANCER_BR), eq(12L), anyString(),
