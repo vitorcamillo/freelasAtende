@@ -23,7 +23,6 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -274,10 +273,7 @@ class AutoAtendimentoConversaHandler {
     }
 
     private MensagemConversa ultimaMensagemVisivel(List<MensagemConversa> mensagens) {
-        return mensagens.stream()
-            .filter(this::mensagemVisivelConversa)
-            .max(Comparator.comparing(msg -> msg.getDataCriacaoMillis() != null ? msg.getDataCriacaoMillis() : 0L))
-            .orElse(null);
+        return UltimaMensagemHelper.maisRecente(mensagens.stream().filter(this::mensagemVisivelConversa));
     }
 
     private boolean respostaPendenteAtualizadaParaMensagem(AcaoPendente acao, MensagemConversa ultimaRecebida) {
@@ -462,8 +458,8 @@ class AutoAtendimentoConversaHandler {
 
         void notificarAcaoPendente(AcaoPendente acao);
 
-        /** Alerta direto no Telegram, sem card de aprovacao: e informacao, nao acao. */
-        void alertarContatoLiberado(String mensagem);
+        /** Alerta direto no Telegram, sem card de aprovacao. Devolve false se o envio nao foi confirmado. */
+        boolean alertarContatoLiberado(String mensagem);
 
         void apagarMensagemTelegramDaAcao(AcaoPendente acao);
 

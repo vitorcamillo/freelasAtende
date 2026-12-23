@@ -92,6 +92,21 @@ class DeduplicacaoMensagemRecebidaTest {
                 .build());
             return null;
         }).when(hooks).registrarInteracao(any(), any(), any(), any(), any(), any());
+        when(hooks.alertarContatoLiberado(anyString())).thenReturn(true);
+    }
+
+    @Test
+    @DisplayName("Alerta de contato que falhou e tentado de novo e para depois de confirmado")
+    void alertaNaoConfirmadoETentadoDeNovoSemDuplicar() throws Exception {
+        when(hooks.alertarContatoLiberado(anyString())).thenReturn(false, true);
+        MensagemConversa mensagem = mensagem(12L, AVISO);
+
+        rodar(PlataformaFreela.WORKANA, mensagem);
+        rodar(PlataformaFreela.WORKANA, mensagem);
+        rodar(PlataformaFreela.WORKANA, mensagem);
+
+        alertas(2);
+        rascunhos(1);
     }
 
     @Test

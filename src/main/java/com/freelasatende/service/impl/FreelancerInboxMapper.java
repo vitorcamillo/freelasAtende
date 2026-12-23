@@ -85,7 +85,9 @@ final class FreelancerInboxMapper {
             }
             MensagemConversa m = MensagemConversa.builder()
                 .plataforma(PlataformaFreela.FREELANCER)
-                .id(id == 0 ? System.nanoTime() : id)
+                // Sem id da API, o mesmo conteudo precisa gerar o mesmo id: ele e a chave da deduplicacao.
+                .id(id != 0 ? id : FreelancerBrInboxMapper.idEstavel(
+                    projetoIdExterno + "|" + (autorId == 0 ? autor : autorId) + "|" + timestamp + "|" + texto))
                 .idConversa(projetoIdExterno)
                 .idPessoa(autorId == 0 ? null : autorId)
                 .nomePessoa(autor)

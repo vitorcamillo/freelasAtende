@@ -64,6 +64,11 @@ public class TelegramServiceImpl implements TelegramService {
         enviarMensagem(mensagem);
     }
 
+    @Override
+    public boolean notificarComConfirmacao(String mensagem) {
+        return tentarEnvio(mensagem, null).aceito();
+    }
+
     public void enviarMensagemChat(String mensagem) {
         for (String parte : dividirMensagemChat(mensagem)) {
             enviarMensagem(parte);
@@ -180,6 +185,14 @@ public class TelegramServiceImpl implements TelegramService {
     }
 
     private Long enviarMensagem(String texto, JsonNode replyMarkup) {
+        return tentarEnvio(texto, replyMarkup).messageId();
+    }
+
+    /** aceito = HTTP 200 ou simulacao; messageId pode faltar mesmo quando aceito. */
+    private record Envio(boolean aceito, Long messageId) {
+    }
+
+    private Envio tentarEnvio(String texto, JsonNode replyMarkup) {
         if (deveSimularEnvioTelegram()) {
             log.info(
                 "TELEGRAM_SIMULADO motivo={} replyMarkup={} preview=\"{}\"",
@@ -187,7 +200,7 @@ public class TelegramServiceImpl implements TelegramService {
                 replyMarkup != null,
                 previewLogTelegram(texto)
             );
-            return null;
+            return new Envio(true, null);
         }
         try {
             String url = TELEGRAM_API + telegramConfig.getBotToken() + "/sendMessage";
@@ -217,7 +230,7 @@ public class TelegramServiceImpl implements TelegramService {
 
             if (response.statusCode() == 200) {
                 log.trace("Mensagem Telegram enviada com sucesso");
-                return extrairMessageId(response.body());
+                return new Envio(true, extrairMessageId(response.body()));
             } else {
                 log.error("Erro Telegram: {} - {}", response.statusCode(), response.body());
 
@@ -230,17 +243,13 @@ public class TelegramServiceImpl implements TelegramService {
         } catch (Exception e) {
             log.error("Erro ao enviar mensagem Telegram: {}", e.getMessage());
         }
-        return null;
+        return new Envio(false, null);
     }
 
     /**
      * Fallback: envia sem formatação Markdown quando o parse falha.
      */
-    private Long enviarMensagemSemFormatacao(String texto) {
-        return enviarMensagemSemFormatacao(texto, null);
-    }
-
-    private Long enviarMensagemSemFormatacao(String texto, JsonNode replyMarkup) {
+    private Envio enviarMensagemSemFormatacao(String texto, JsonNode replyMarkup) {
         if (deveSimularEnvioTelegram()) {
             log.info(
                 "TELEGRAM_SIMULADO motivo={} replyMarkup={} preview=\"{}\"",
@@ -248,7 +257,7 @@ public class TelegramServiceImpl implements TelegramService {
                 replyMarkup != null,
                 previewLogTelegram(texto)
             );
-            return null;
+            return new Envio(true, null);
         }
         try {
             String url = TELEGRAM_API + telegramConfig.getBotToken() + "/sendMessage";
@@ -273,7 +282,7 @@ public class TelegramServiceImpl implements TelegramService {
             HttpResponse<String> response = getHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 200) {
                 log.trace("Mensagem Telegram enviada sem Markdown com sucesso");
-                return extrairMessageId(response.body());
+                return new Envio(true, extrairMessageId(response.body()));
             } else {
                 log.error("Falha ao enviar Telegram sem Markdown: {} - {}", response.statusCode(), response.body());
             }
@@ -281,7 +290,7 @@ public class TelegramServiceImpl implements TelegramService {
         } catch (Exception e) {
             log.error("Falha total ao enviar Telegram: {}", e.getMessage());
         }
-        return null;
+        return new Envio(false, null);
     }
 
     private Long extrairMessageId(String body) {

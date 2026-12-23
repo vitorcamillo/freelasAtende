@@ -3,6 +3,7 @@ package com.freelasatende.controller;
 import com.freelasatende.model.dto.ConversaResumo;
 import com.freelasatende.model.dto.MensagemConversa;
 import com.freelasatende.model.entity.AcaoPendente;
+import com.freelasatende.model.enums.PlataformaFreela;
 import java.nio.file.Files;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -80,6 +81,22 @@ class ControleControllerInboxAuditoriaTest extends ControleControllerTestSupport
         verify(scraperService).listarMensagensConversa(78L, false);
         verify(scraperService, never()).enviarMensagemConversa(anyLong(), anyString());
         verify(scraperService, never()).enviarPergunta(anyLong(), anyString());
+    }
+
+    @Test
+    @DisplayName("Auditoria usa a última mensagem da página quando o Freelancer.com.br não informa data")
+    void auditoriaSemDataUsaUltimaMensagemDaPagina() throws Exception {
+        MensagemConversa minha = MensagemConversa.builder().plataforma(PlataformaFreela.FREELANCER_BR)
+            .id(1L).idConversa(77L).texto("Posso fazer.").enviadaPorMim(true).build();
+        MensagemConversa cliente = MensagemConversa.builder().plataforma(PlataformaFreela.FREELANCER_BR)
+            .id(2L).idConversa(77L).texto("Consegue confirmar o prazo?").enviadaPorMim(false).build();
+        when(scraperService.listarConversasInbox()).thenReturn(List.of(ConversaResumo.builder()
+            .idConversa(77L).idProjeto(88L).nomeProjeto("Landing page").nomeCliente("Cliente").build()));
+        when(scraperService.listarMensagensConversa(77L, false)).thenReturn(List.of(minha, cliente));
+
+        mockMvc.perform(post("/api/controle/auditar-inbox"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalUltimaCliente").value(1));
     }
 
     @Test

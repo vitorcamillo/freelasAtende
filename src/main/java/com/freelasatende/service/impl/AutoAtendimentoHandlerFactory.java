@@ -193,8 +193,8 @@ class AutoAtendimentoHandlerFactory {
                 }
 
                 @Override
-                public void alertarContatoLiberado(String mensagem) {
-                    telegramService.enviarNotificacao(mensagem);
+                public boolean alertarContatoLiberado(String mensagem) {
+                    return telegramService.notificarComConfirmacao(mensagem);
                 }
 
                 @Override

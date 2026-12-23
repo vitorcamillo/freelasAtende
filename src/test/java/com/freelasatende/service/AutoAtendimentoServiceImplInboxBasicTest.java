@@ -93,6 +93,24 @@ class AutoAtendimentoServiceImplInboxBasicTest extends AutoAtendimentoServiceImp
     }
 
     @Test
+    @DisplayName("Alerta de contato recusado pelo Telegram volta na proxima rodada e para quando aceito")
+    void alertaDeContatoRecusadoPeloTelegramVoltaNaProximaRodada() {
+        when(scraperService.listarConversasInbox()).thenReturn(List.of(ConversaResumo.builder()
+            .idConversa(7912L).idProjeto(8912L).nomeProjeto("Landing page").nomeCliente("Cliente").build()));
+        when(scraperService.listarMensagensConversa(7912L)).thenReturn(List.of(MensagemConversa.builder()
+            .id(9912L).idConversa(7912L).sistema(true).enviadaPorMim(false).dataCriacaoMillis(1000L)
+            .texto("Portanto divulgamos agora os dados de contato do empregador. Nome do cliente: Cliente Teste "
+                + "E-mail: cliente@example.com Telefone: (11) 90000-0000").build()));
+        when(telegramService.notificarComConfirmacao(anyString())).thenReturn(false, true);
+
+        for (int rodada = 0; rodada < 3; rodada++) {
+            autoAtendimentoService.sincronizarInbox(ModoSistema.ENSINAMENTO);
+        }
+
+        verify(telegramService, times(2)).notificarComConfirmacao(contains("cliente@example.com"));
+    }
+
+    @Test
     @DisplayName("Inbox sem nova mensagem do cliente nao gera nova resposta")
     void inboxSemNovaMensagemDoClienteNaoGeraNovaResposta() {
         ConversaResumo conversa = ConversaResumo.builder()

@@ -61,12 +61,19 @@ final class ContatoLiberadoNotificador {
                 registro,
                 modo
             );
-            hooks.alertarContatoLiberado(AutoAtendimentoTextHelper.formatarContatoLiberado(
+            boolean confirmado = hooks.alertarContatoLiberado(AutoAtendimentoTextHelper.formatarContatoLiberado(
                 plataforma,
                 conversa.getNomeProjeto(),
                 conversa.getNomeCliente(),
                 contato.get()
             ));
+            if (!confirmado) {
+                // Gravar antes evita repetir se o banco falhar; desfazer aqui libera nova tentativa no proximo ciclo.
+                interacaoRepository.deleteByTipoAndConteudo(TipoInteracao.MENSAGEM_RECEBIDA, registro);
+                log.warn("[{}][CONTATO] alerta da conversa {} nao confirmado pelo Telegram; nova tentativa no proximo ciclo",
+                    plataforma == null ? "-" : plataforma.key(), conversa.getIdConversa());
+                continue;
+            }
             alertados++;
             log.info("[{}][CONTATO] dados de contato liberados na conversa {} enviados ao Telegram",
                 plataforma == null ? "-" : plataforma.key(), conversa.getIdConversa());
