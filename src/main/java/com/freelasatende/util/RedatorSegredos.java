@@ -39,9 +39,14 @@ public final class RedatorSegredos {
         if (texto == null || texto.isEmpty()) {
             return texto;
         }
-        String resultado = mascararPares(texto);
-        resultado = BEARER.matcher(resultado).replaceAll("$1" + MASCARA);
-        return CHAVE_SK.matcher(resultado).replaceAll(MASCARA);
+        String resultado = texto;
+        if (texto.indexOf('=') >= 0 || texto.indexOf(':') >= 0) {
+            resultado = mascararPares(texto);
+        }
+        if (resultado.indexOf('b') >= 0 || resultado.indexOf('B') >= 0) {
+            resultado = BEARER.matcher(resultado).replaceAll("$1" + MASCARA);
+        }
+        return resultado.contains("sk-") ? CHAVE_SK.matcher(resultado).replaceAll(MASCARA) : resultado;
     }
 
     /**
