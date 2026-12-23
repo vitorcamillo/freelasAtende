@@ -30,6 +30,8 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -88,6 +90,23 @@ class DeduplicacaoMensagemRecebidaTest {
                 .build());
             return null;
         }).when(hooks).registrarInteracao(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void omiteContatosDaMensagemEHistoricoParaIaMasPreservaAlerta() throws Exception {
+        MensagemConversa anterior = mensagem(10L, "Contact details of the employer:\nName: Alice Example");
+        anterior.setDataCriacaoMillis(800L);
+        MensagemConversa pergunta = mensagem(11L, "Qual o prazo?");
+        pergunta.setDataCriacaoMillis(900L);
+
+        rodar(PlataformaFreela.WORKANA, anterior, pergunta, mensagem(12L, AVISO));
+
+        verify(avaliadorIaService).sugerirRespostaConversa(any(Projeto.class),
+            argThat(h -> h.contains("Qual o prazo?") && !h.contains("Alice Example")
+                && !h.contains("Cliente Teste") && !h.contains("cliente@example.com")
+                && !h.contains("90000-0000")),
+            eq("[Contato liberado pela plataforma. Dados omitidos.]"));
+        verify(hooks).alertarContatoLiberado(contains("cliente@example.com"));
     }
 
     @Test

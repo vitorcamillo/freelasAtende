@@ -54,13 +54,21 @@ final class ContatoLiberadoDetector {
     private ContatoLiberadoDetector() {
     }
 
-    static Optional<ContatoLiberado> detectar(String texto) {
+    // O formato dos campos varia. Omitir o aviso inteiro mesmo se a extracao for parcial.
+    static String textoParaIa(String texto) {
+        return ehAviso(texto) ? "[Contato liberado pela plataforma. Dados omitidos.]" : texto;
+    }
+
+    private static boolean ehAviso(String texto) {
         if (texto == null || texto.isBlank()) {
-            return Optional.empty();
+            return false;
         }
         String normalizado = normalizar(texto);
-        boolean gatilho = GATILHOS.stream().anyMatch(normalizado::contains);
-        if (!gatilho) {
+        return GATILHOS.stream().anyMatch(normalizado::contains);
+    }
+
+    static Optional<ContatoLiberado> detectar(String texto) {
+        if (!ehAviso(texto)) {
             return Optional.empty();
         }
         ContatoLiberado contato = new ContatoLiberado(

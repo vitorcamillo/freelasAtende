@@ -136,7 +136,8 @@ class AutoAtendimentoConversaHandler {
         String historico = AutoAtendimentoTextHelper.formatarHistoricoConversa(
             mensagens,
             LIMITE_MENSAGENS_HISTORICO_CONVERSA,
-            LIMITE_CHARS_MENSAGEM_HISTORICO
+            LIMITE_CHARS_MENSAGEM_HISTORICO,
+            texto -> texto
         );
         // A IA precisa enxergar o pedido inteiro (descricao, orcamento, nivel) e o que
         // ja mandamos ao cliente (proposta/abordagem), nao so a fala gatilho.
@@ -146,11 +147,16 @@ class AutoAtendimentoConversaHandler {
         String contextoProjeto = contextoProjetoLido
             ? AutoAtendimentoTextHelper.formatarContextoProjeto(projetoCompleto)
             : null;
-        String historicoParaIa = ConversaContextoProjetoResolver.montarHistoricoParaIa(historico, enviosAnteriores);
+        String historicoSemContatos = AutoAtendimentoTextHelper.formatarHistoricoConversa(
+            mensagens, LIMITE_MENSAGENS_HISTORICO_CONVERSA, LIMITE_CHARS_MENSAGEM_HISTORICO,
+            ContatoLiberadoDetector::textoParaIa
+        );
+        String historicoParaIa = ConversaContextoProjetoResolver.montarHistoricoParaIa(historicoSemContatos, enviosAnteriores);
         String resposta;
         String avisoQualidade = null;
         try {
-            resposta = avaliadorIaService.sugerirRespostaConversa(projetoCompleto, historicoParaIa, ultimaRecebida.getTexto());
+            resposta = avaliadorIaService.sugerirRespostaConversa(
+                projetoCompleto, historicoParaIa, ContatoLiberadoDetector.textoParaIa(ultimaRecebida.getTexto()));
         } catch (AvaliadorIaRespostaConversaHelper.RespostaConversaReprovadaException e) {
             resposta = e.getResposta();
             avisoQualidade = e.getMessage();
