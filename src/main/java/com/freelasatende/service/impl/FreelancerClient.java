@@ -86,7 +86,7 @@ class FreelancerClient {
     List<MensagemConversa> listarMensagensConversa(long threadId) {
         String url = MarketplaceHttpContract.freelancerMessagesUrl(config.getUrlBase(), threadId);
         JsonNode root = getJson(url, "Freelancer mensagens");
-        return FreelancerInboxMapper.listarMensagens(root, threadId);
+        return FreelancerInboxMapper.listarMensagens(root, threadId, config.getBidderId());
     }
 
     boolean enviarPergunta(long projetoIdExterno, String mensagem) {

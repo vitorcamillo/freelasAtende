@@ -98,7 +98,24 @@ class ContatoLiberadoDetectorTest {
             "Banco de Dados", "Pedro", contato);
         assertTrue(alerta.contains("pedro@empresa.com"));
         assertTrue(alerta.indexOf('`') < 0, "crase quebra o parse do Telegram");
-        assertTrue(alerta.indexOf('_') < 0, "sublinhado quebra o parse do Telegram");
+        assertTrue(alerta.replace("\\_", "").indexOf('_') < 0, "sublinhado sem escape quebra o parse do Telegram");
         assertTrue(alerta.indexOf('*') < 0, "asterisco quebra o parse do Telegram");
+    }
+
+    @Test
+    @DisplayName("e-mail com sublinhado chega igual, com e sem formatacao")
+    void emailComSublinhadoChegaIgual() {
+        var contato = ContatoLiberadoDetector.detectar(
+            "Portanto divulgamos agora os dados de contato do empregador. "
+            + "Nome do cliente: Pedro E-mail: pedro_h_lima@empresa.com").orElseThrow();
+        String alerta = AutoAtendimentoTextHelper.formatarContatoLiberado(
+            com.freelasatende.model.enums.PlataformaFreela.FREELANCER_BR, "Site", "Pedro", contato);
+        assertTrue(alerta.contains("E-mail: pedro\\_h\\_lima@empresa.com\n"), alerta);
+
+        String semFormatacao = TelegramServiceMessageFormatter.removerMarkdown(alerta);
+        assertTrue(semFormatacao.contains("E-mail: pedro_h_lima@empresa.com\n"), semFormatacao);
+        assertTrue(semFormatacao.indexOf('\\') < 0, "a barra do escape nao pode aparecer");
+        assertEquals("negrito e italico",
+            TelegramServiceMessageFormatter.removerMarkdown("*negrito* e _italico_"));
     }
 }

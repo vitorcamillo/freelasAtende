@@ -117,7 +117,10 @@ final class TelegramServiceMessageFormatter {
 
     static String removerMarkdown(String texto) {
         if (texto == null) return "";
-        return texto.replace("*", "").replace("_", "").replace("`", "");
+        // Sublinhado escapado e texto do cliente (e-mail, por exemplo): perde so a barra.
+        return texto.replace("*", "").replace("`", "")
+            .replaceAll("(?<!\\\\)_", "")
+            .replace("\\_", "_");
     }
 
     private static String valorOuPadrao(String valor, String padrao) {

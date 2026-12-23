@@ -43,7 +43,7 @@ class FreelancerCurrentInboxMapperTest {
               "time_created":1787679000,"from_user":123}],"users":{"123":{"username":"client-one"}}}}
             """);
 
-        var mensagens = FreelancerInboxMapper.listarMensagens(root, 81L);
+        var mensagens = FreelancerInboxMapper.listarMensagens(root, 81L, 0L);
 
         assertEquals(1, mensagens.size());
         assertEquals("Hello Vitor", mensagens.get(0).getTexto());
@@ -70,8 +70,26 @@ class FreelancerCurrentInboxMapperTest {
         assertTrue(Collections.disjoint(primeira, ids(root, 82L)));
     }
 
+    @Test
+    void separaMinhasMensagensDasDoCliente() throws Exception {
+        var root = objectMapper.readTree("""
+            {"result":{"messages":[
+              {"id":1,"message":"Oi","time_created":1787679000,"from_user":123},
+              {"id":2,"message":"Ola","time_created":1787679060,"from_user":777},
+              {"id":3,"message":"Sem autor","time_created":1787679070}]}}
+            """);
+
+        assertEquals(List.of(false, true, false), autoria(root, 777L));
+        assertEquals(List.of(false, false, false), autoria(root, 0L));
+    }
+
+    private List<Boolean> autoria(JsonNode root, long minhaContaId) {
+        return FreelancerInboxMapper.listarMensagens(root, 81L, minhaContaId).stream()
+            .map(MensagemConversa::getEnviadaPorMim).toList();
+    }
+
     private List<Long> ids(JsonNode root, long threadId) {
-        return FreelancerInboxMapper.listarMensagens(root, threadId).stream()
+        return FreelancerInboxMapper.listarMensagens(root, threadId, 0L).stream()
             .map(MensagemConversa::getId).toList();
     }
 }

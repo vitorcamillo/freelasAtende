@@ -156,6 +156,10 @@ class MarketplaceProposalClientsTest {
         assertTrue(query.get().contains("threads%5B%5D=81"));
         assertTrue(query.get().contains("user_details=true"));
         assertFalse(query.get().contains("thread_details=true"));
+        assertFalse(mensagens.get(0).getEnviadaPorMim());
+
+        config.setBidderId(123L);
+        assertTrue(client.listarMensagensConversa(81L).get(0).getEnviadaPorMim());
     }
 
     @Test

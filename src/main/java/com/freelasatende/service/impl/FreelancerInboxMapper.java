@@ -49,7 +49,7 @@ final class FreelancerInboxMapper {
         return conversas;
     }
 
-    static List<MensagemConversa> listarMensagens(JsonNode root, long projetoIdExterno) {
+    static List<MensagemConversa> listarMensagens(JsonNode root, long projetoIdExterno, long minhaContaId) {
         List<MensagemConversa> mensagens = new ArrayList<>();
         JsonNode result = root.path("result");
         JsonNode users = result.path("users");
@@ -93,7 +93,8 @@ final class FreelancerInboxMapper {
                 .nomePessoa(autor)
                 .texto(texto)
                 .dataCriacaoMillis(timestamp * 1000)
-                .enviadaPorMim(false)
+                // Sem o id da conta configurado, toda mensagem segue tratada como do cliente.
+                .enviadaPorMim(minhaContaId > 0 && autorId == minhaContaId)
                 .visualizada(true)
                 .excluida(false)
                 .sistema(false)

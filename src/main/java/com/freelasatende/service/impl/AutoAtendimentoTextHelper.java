@@ -120,13 +120,14 @@ final class AutoAtendimentoTextHelper {
      * crase e sublinhado (titulo de projeto entre crases, por exemplo). Isso
      * quebrava o parse e so passava pelo fallback sem formatacao -- medido em
      * producao: 4 erros 400 "can't parse entities" em 15/09. Aqui os caracteres
-     * de marcacao viram texto comum antes do envio.
+     * de marcacao viram texto comum antes do envio. O sublinhado e escapado, nao
+     * trocado: ele faz parte do e-mail do cliente e precisa chegar igual.
      */
     static String neutralizarMarkdown(String texto) {
         return texto == null ? "" : texto
             .replace("`", "'")
             .replace("*", "")
-            .replace("_", "-")
+            .replace("_", "\\_")
             .replace("[", "(")
             .replace("]", ")");
     }
