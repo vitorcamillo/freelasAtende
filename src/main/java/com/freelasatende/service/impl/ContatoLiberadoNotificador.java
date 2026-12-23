@@ -32,7 +32,8 @@ final class ContatoLiberadoNotificador {
         List<MensagemConversa> mensagens,
         ModoSistema modo,
         InteracaoRepository interacaoRepository,
-        AutoAtendimentoConversaHandler.Hooks hooks
+        AutoAtendimentoConversaHandler.Hooks hooks,
+        ControleReenvioAlerta controleReenvio
     ) {
         if (mensagens == null || mensagens.isEmpty() || conversa == null || projeto == null) {
             return 0;
@@ -53,6 +54,9 @@ final class ContatoLiberadoNotificador {
             if (interacaoRepository.existsByTipoAndConteudo(TipoInteracao.MENSAGEM_RECEBIDA, registro)) {
                 continue;
             }
+            if (!controleReenvio.podeTentar(registro)) {
+                continue;
+            }
             hooks.registrarInteracao(
                 plataforma,
                 projeto.getId(),
@@ -68,12 +72,19 @@ final class ContatoLiberadoNotificador {
                 contato.get()
             ));
             if (!confirmado) {
+                if (controleReenvio.registrarFalha(registro)) {
+                    log.error("[{}][CONTATO] alerta da conversa {} desistiu apos {} tentativas sem confirmacao do Telegram",
+                        plataforma == null ? "-" : plataforma.key(), conversa.getIdConversa(),
+                        ControleReenvioAlerta.MAX_TENTATIVAS);
+                    continue;
+                }
                 // Gravar antes evita repetir se o banco falhar; desfazer aqui libera nova tentativa no proximo ciclo.
                 interacaoRepository.deleteByTipoAndConteudo(TipoInteracao.MENSAGEM_RECEBIDA, registro);
-                log.warn("[{}][CONTATO] alerta da conversa {} nao confirmado pelo Telegram; nova tentativa no proximo ciclo",
+                log.warn("[{}][CONTATO] alerta da conversa {} nao confirmado pelo Telegram; nova tentativa agendada",
                     plataforma == null ? "-" : plataforma.key(), conversa.getIdConversa());
                 continue;
             }
+            controleReenvio.esquecer(registro);
             alertados++;
             log.info("[{}][CONTATO] dados de contato liberados na conversa {} enviados ao Telegram",
                 plataforma == null ? "-" : plataforma.key(), conversa.getIdConversa());

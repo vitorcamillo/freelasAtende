@@ -58,9 +58,11 @@ class DeduplicacaoMensagemRecebidaTest {
     private ProjetoRepository projetoRepository;
     private AutoAtendimentoConversaHandler.Hooks hooks;
     private AcaoPendente pendente;
+    private ControleReenvioAlerta controleReenvio;
 
     @BeforeEach
     void setUp() {
+        controleReenvio = new ControleReenvioAlerta();
         adapter = mock(MarketplaceAdapter.class);
         avaliadorIaService = mock(AvaliadorIaService.class);
         acaoPendenteRepository = mock(AcaoPendenteRepository.class);
@@ -300,6 +302,7 @@ class DeduplicacaoMensagemRecebidaTest {
             new ObjectMapper(),
             new OperationalSafetyPolicy(),
             hooks,
+            controleReenvio,
             true,
             false
         );

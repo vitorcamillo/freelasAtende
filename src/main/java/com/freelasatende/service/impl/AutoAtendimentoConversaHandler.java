@@ -43,6 +43,7 @@ class AutoAtendimentoConversaHandler {
     private final ConversaContextoProjetoResolver contextoResolver;
     private final ObjectMapper objectMapper;
     private final Hooks hooks;
+    private final ControleReenvioAlerta controleReenvioAlerta;
 
     AutoAtendimentoConversaHandler(
         MarketplaceAdapterRegistry marketplaceAdapterRegistry,
@@ -53,6 +54,7 @@ class AutoAtendimentoConversaHandler {
         ObjectMapper objectMapper,
         OperationalSafetyPolicy operationalSafetyPolicy,
         Hooks hooks,
+        ControleReenvioAlerta controleReenvioAlerta,
         boolean realWriteEnabled,
         boolean realWriteSimulateEnabled
     ) {
@@ -63,6 +65,7 @@ class AutoAtendimentoConversaHandler {
         this.contextoResolver = new ConversaContextoProjetoResolver(projetoRepository, acaoPendenteRepository, objectMapper);
         this.objectMapper = objectMapper;
         this.hooks = hooks;
+        this.controleReenvioAlerta = controleReenvioAlerta;
     }
 
     void processarConversa(ConversaResumo conversa, ModoSistema modo) throws JsonProcessingException {
@@ -83,7 +86,8 @@ class AutoAtendimentoConversaHandler {
         List<MensagemConversa> mensagens = adapter.listarMensagensConversa(conversa.getIdConversa());
         // Antes de qualquer filtro: o aviso de liberacao de contato chega como
         // mensagem de sistema e seria descartado por mensagemClienteAcionavel.
-        ContatoLiberadoNotificador.notificar(conversa, projeto, mensagens, modo, interacaoRepository, hooks);
+        ContatoLiberadoNotificador.notificar(
+            conversa, projeto, mensagens, modo, interacaoRepository, hooks, controleReenvioAlerta);
         MensagemConversa ultimaVisivel = ultimaMensagemVisivel(mensagens);
         Optional<AcaoPendente> pendenteNaConversa = buscarRespostaPendenteConversa(plataforma, conversa.getIdConversa());
 

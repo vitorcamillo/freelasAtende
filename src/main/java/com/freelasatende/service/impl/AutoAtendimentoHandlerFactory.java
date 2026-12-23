@@ -112,6 +112,7 @@ class AutoAtendimentoHandlerFactory {
     private final TelegramMessageFormatter telegramMessageFormatter;
     private final boolean realWriteEnabled;
     private final boolean realWriteSimulateEnabled;
+    private final ControleReenvioAlerta controleReenvioAlerta;
 
     AutoAtendimentoFeedbackHandler feedbackHandler(
         AutoAtendimentoAprendizadoHelper aprendizadoHelper,
@@ -237,6 +238,7 @@ class AutoAtendimentoHandlerFactory {
                     );
                 }
             },
+            controleReenvioAlerta,
             realWriteEnabled,
             realWriteSimulateEnabled
         );

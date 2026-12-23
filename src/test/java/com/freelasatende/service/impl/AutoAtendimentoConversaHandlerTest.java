@@ -208,6 +208,7 @@ class AutoAtendimentoConversaHandlerTest {
             new ObjectMapper(),
             new OperationalSafetyPolicy(),
             hooks,
+            new ControleReenvioAlerta(),
             true,
             false
         );
@@ -383,6 +384,7 @@ class AutoAtendimentoConversaHandlerTest {
             new ObjectMapper(),
             new OperationalSafetyPolicy(),
             hooks,
+            new ControleReenvioAlerta(),
             true,
             false
         );

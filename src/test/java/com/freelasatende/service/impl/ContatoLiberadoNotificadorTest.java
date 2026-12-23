@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -40,9 +41,11 @@ class ContatoLiberadoNotificadorTest {
     private AutoAtendimentoConversaHandler.Hooks hooks;
     private ConversaResumo conversa;
     private Projeto projeto;
+    private ControleReenvioAlerta controleReenvio;
 
     @BeforeEach
     void setup() {
+        controleReenvio = new ControleReenvioAlerta();
         interacaoRepository = mock(InteracaoRepository.class);
         hooks = mock(AutoAtendimentoConversaHandler.Hooks.class);
         when(hooks.alertarContatoLiberado(any())).thenReturn(true);
@@ -78,7 +81,7 @@ class ContatoLiberadoNotificadorTest {
 
         int alertados = ContatoLiberadoNotificador.notificar(
             conversa, projeto, List.of(mensagem(5L, AVISO, true, false)),
-            ModoSistema.LIVRE, interacaoRepository, hooks);
+            ModoSistema.LIVRE, interacaoRepository, hooks, controleReenvio);
 
         assertEquals(1, alertados);
         ArgumentCaptor<String> alerta = ArgumentCaptor.forClass(String.class);
@@ -99,7 +102,7 @@ class ContatoLiberadoNotificadorTest {
 
         int alertados = ContatoLiberadoNotificador.notificar(
             conversa, projeto, List.of(mensagem(5L, AVISO, true, false)),
-            ModoSistema.LIVRE, interacaoRepository, hooks);
+            ModoSistema.LIVRE, interacaoRepository, hooks, controleReenvio);
 
         assertEquals(0, alertados);
         verify(hooks, never()).alertarContatoLiberado(anyString());
@@ -114,10 +117,72 @@ class ContatoLiberadoNotificadorTest {
             conversa, projeto,
             List.of(mensagem(6L, "Ola, ainda esta em aberto?", false, false),
                     mensagem(7L, "Obrigado pelo contato.", false, true)),
-            ModoSistema.LIVRE, interacaoRepository, hooks);
+            ModoSistema.LIVRE, interacaoRepository, hooks, controleReenvio);
 
         assertEquals(0, alertados);
         verify(hooks, never()).alertarContatoLiberado(anyString());
+    }
+
+    @Test
+    @DisplayName("alerta em espera nao registra nem alerta, mas outra mensagem da lista e enviada")
+    void alertaEmEsperaNaoBloqueiaOutraMensagem() {
+        long[] relogio = {0L};
+        ControleReenvioAlerta controle = new ControleReenvioAlerta(() -> relogio[0]);
+        when(interacaoRepository.existsByTipoAndConteudo(any(), anyString())).thenReturn(false);
+        when(hooks.alertarContatoLiberado(anyString())).thenReturn(false, false, true);
+        MensagemConversa pendente = mensagem(5L, AVISO, true, false);
+        MensagemConversa outra = mensagem(6L, AVISO, true, false);
+
+        ContatoLiberadoNotificador.notificar(
+            conversa, projeto, List.of(pendente), ModoSistema.LIVRE, interacaoRepository, hooks, controle);
+        ContatoLiberadoNotificador.notificar(
+            conversa, projeto, List.of(pendente), ModoSistema.LIVRE, interacaoRepository, hooks, controle);
+        relogio[0] = 30_000_000_000L;
+        int alertados = ContatoLiberadoNotificador.notificar(
+            conversa, projeto, List.of(pendente, outra), ModoSistema.LIVRE, interacaoRepository, hooks, controle);
+
+        assertEquals(1, alertados);
+        verify(hooks, times(3)).registrarInteracao(
+            eq(PlataformaFreela.FREELANCER_BR), eq(12L), anyString(),
+            eq(TipoInteracao.MENSAGEM_RECEBIDA), anyString(), eq(ModoSistema.LIVRE));
+        verify(hooks, times(3)).alertarContatoLiberado(anyString());
+    }
+
+    @Test
+    @DisplayName("na 15a falha desiste sem apagar o registro do banco")
+    void desisteNaDecimaQuintaFalha() {
+        long[] relogio = {0L};
+        ControleReenvioAlerta controle = new ControleReenvioAlerta(() -> relogio[0]);
+        when(interacaoRepository.existsByTipoAndConteudo(any(), anyString())).thenReturn(false);
+        when(hooks.alertarContatoLiberado(anyString())).thenReturn(false);
+        MensagemConversa pendente = mensagem(5L, AVISO, true, false);
+
+        for (int tentativa = 0; tentativa < ControleReenvioAlerta.MAX_TENTATIVAS; tentativa++) {
+            ContatoLiberadoNotificador.notificar(
+                conversa, projeto, List.of(pendente), ModoSistema.LIVRE, interacaoRepository, hooks, controle);
+            relogio[0] += 300L * 60_000_000_000L;
+        }
+
+        verify(hooks, times(15)).registrarInteracao(
+            eq(PlataformaFreela.FREELANCER_BR), eq(12L), anyString(),
+            eq(TipoInteracao.MENSAGEM_RECEBIDA), anyString(), eq(ModoSistema.LIVRE));
+        verify(interacaoRepository, times(14))
+            .deleteByTipoAndConteudo(eq(TipoInteracao.MENSAGEM_RECEBIDA), anyString());
+        verify(hooks, times(15)).alertarContatoLiberado(anyString());
+    }
+
+    @Test
+    @DisplayName("apos desistir um controle novo nao alerta porque o registro persiste")
+    void registroPersistidoImpedeControleNovoDeAlertar() {
+        when(interacaoRepository.existsByTipoAndConteudo(any(), anyString())).thenReturn(true);
+
+        int alertados = ContatoLiberadoNotificador.notificar(
+            conversa, projeto, List.of(mensagem(5L, AVISO, true, false)),
+            ModoSistema.LIVRE, interacaoRepository, hooks, new ControleReenvioAlerta());
+
+        assertEquals(0, alertados);
+        verify(hooks, never()).alertarContatoLiberado(anyString());
+        verify(hooks, never()).registrarInteracao(any(), any(), any(), any(), any(), any());
     }
 
     @Test

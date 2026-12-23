@@ -66,6 +66,7 @@ public class AutoAtendimentoServiceImpl implements AutoAtendimentoService {
     private boolean realWriteEnabled;
     @Value("${real.write.simulate:false}")
     private boolean realWriteSimulateEnabled;
+    private final ControleReenvioAlerta controleReenvioAlerta = new ControleReenvioAlerta();
     private volatile AutoAtendimentoInboxSynchronizer inboxSynchronizer;
 
     private AutoAtendimentoAprendizadoHelper aprendizadoHelper() {
@@ -105,7 +106,8 @@ public class AutoAtendimentoServiceImpl implements AutoAtendimentoService {
             qualidadeRascunhoService,
             telegramMessageFormatter,
             realWriteEnabled,
-            realWriteSimulateEnabled
+            realWriteSimulateEnabled,
+            controleReenvioAlerta
         );
     }
 
