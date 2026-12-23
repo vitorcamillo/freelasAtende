@@ -397,8 +397,7 @@ class AutoAtendimentoFeedbackHandler {
         String resposta = respostaUsuario.trim();
         String textoAtual = AutoAtendimentoPayloadHelper.extrairMensagemPayloadSeguro(objectMapper, acao.getPayloadJson());
         // Cards antigos podem conter um trecho truncado do aviso na pergunta.
-        if (!payload.hasNonNull("historicoConversaParaIa")
-            && ContatoLiberadoDetector.omitirParaIa(payload.path("mensagemGatilhoTexto").asText(""))) {
+        if (ContatoLiberadoDetector.omitirParaIa(payload.path("mensagemGatilhoTexto").asText(""))) {
             pergunta = "Pergunta da IA sobre contato liberado";
         }
         String orientacao = "Resposta a duvida da IA: " + pergunta

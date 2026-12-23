@@ -30,16 +30,16 @@ final class ContatoLiberadoDetector {
     private static final List<String> GATILHOS_GENERICOS = List.of(
         "dados de contato do empregador",
         "dados de contato do cliente",
-        "contact details of the employer"
+        "contact details of the employer",
+        "voce pode conta-los diretamente",
+        "pode contata-los diretamente",
+        "you may contact them directly",
+        "you can contact them directly"
     );
 
     private static final List<String> GATILHOS_ESPECIFICOS = List.of(
         "divulgamos agora os dados de contato",
-        "voce pode conta-los diretamente",
-        "pode contata-los diretamente",
-        "releasing the contact details",
-        "you may contact them directly",
-        "you can contact them directly"
+        "releasing the contact details"
     );
 
     private static final Pattern EMAIL = Pattern.compile(
@@ -49,10 +49,14 @@ final class ContatoLiberadoDetector {
         "(?:\\+?\\d{1,3}[\\s.-]?)?(?:\\(?\\d{2,3}\\)?[\\s.-]?)?\\d{4,5}[\\s.-]?\\d{4}");
 
     private static final Pattern NOME = Pattern.compile(
-        "(?i)nome\\s+(?:do\\s+)?(?:cliente|contato|empregador|usuario)?\\s*[:\\-]\\s*([^\\n|;]{2,80})");
+        "(?i)\\bnome\\s*(?:do\\s+)?(?:cliente|contato|empregador|usuario)?\\s*[:\\-]\\s*([^\\n|;]{2,80})");
 
     private static final Pattern NOME_EN = Pattern.compile(
         "(?i)(?:contact\\s+)?name\\s*[:\\-]\\s*([^\\n|;]{2,80})");
+
+    /** Canal de contato rotulado que a extracao nao le, ex.: "Skype: alice.x" ou "@alice". */
+    private static final Pattern OUTRO_CANAL = Pattern.compile(
+        "(?i)\\b(?:skype|whats\\s?app|telegram|telefone|celular|phone|e-?mail)\\s*[:\\-]\\s*\\S|(?<!\\w)@\\w{3,}");
 
     private ContatoLiberadoDetector() {
     }
@@ -63,7 +67,7 @@ final class ContatoLiberadoDetector {
     }
 
     static boolean omitirParaIa(String texto) {
-        return detectar(texto).filter(contato -> contato.temAlgumDado()
+        return detectar(texto).filter(contato -> contato.temAlgumDado() || OUTRO_CANAL.matcher(texto).find()
             || GATILHOS_ESPECIFICOS.stream().anyMatch(normalizar(texto)::contains)).isPresent();
     }
 

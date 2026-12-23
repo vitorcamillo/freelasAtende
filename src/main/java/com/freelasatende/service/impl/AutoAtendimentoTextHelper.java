@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.List;
-import java.util.function.UnaryOperator;
 
 final class AutoAtendimentoTextHelper {
 
@@ -63,8 +62,8 @@ final class AutoAtendimentoTextHelper {
         return "R$ " + valor.setScale(2, RoundingMode.HALF_UP).toPlainString().replace(".", ",");
     }
 
-    static String formatarHistoricoConversa(List<MensagemConversa> mensagens, int limiteMensagens, int limiteChars,
-                                            UnaryOperator<String> prepararTexto) {
+    /** Vai para a IA e para o payload do card: avisos de contato liberado saem sem os dados. */
+    static String formatarHistoricoConversa(List<MensagemConversa> mensagens, int limiteMensagens, int limiteChars) {
         List<MensagemConversa> visiveis = mensagens.stream()
             .filter(AutoAtendimentoTextHelper::mensagemVisivelConversa)
             .sorted(Comparator.comparing(
@@ -81,7 +80,7 @@ final class AutoAtendimentoTextHelper {
         for (MensagemConversa mensagem : visiveis.subList(inicio, visiveis.size())) {
             sb.append(Boolean.TRUE.equals(mensagem.getEnviadaPorMim()) ? "Eu" : "Cliente")
                 .append(": ")
-                .append(limitarTextoParaContexto(prepararTexto.apply(mensagem.getTexto()), limiteChars))
+                .append(limitarTextoParaContexto(ContatoLiberadoDetector.textoParaIa(mensagem.getTexto()), limiteChars))
                 .append("\n");
         }
         return sb.toString();

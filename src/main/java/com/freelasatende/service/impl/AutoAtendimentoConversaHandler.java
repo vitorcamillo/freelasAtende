@@ -136,8 +136,7 @@ class AutoAtendimentoConversaHandler {
         String historico = AutoAtendimentoTextHelper.formatarHistoricoConversa(
             mensagens,
             LIMITE_MENSAGENS_HISTORICO_CONVERSA,
-            LIMITE_CHARS_MENSAGEM_HISTORICO,
-            texto -> texto
+            LIMITE_CHARS_MENSAGEM_HISTORICO
         );
         // A IA precisa enxergar o pedido inteiro (descricao, orcamento, nivel) e o que
         // ja mandamos ao cliente (proposta/abordagem), nao so a fala gatilho.
@@ -147,11 +146,7 @@ class AutoAtendimentoConversaHandler {
         String contextoProjeto = contextoProjetoLido
             ? AutoAtendimentoTextHelper.formatarContextoProjeto(projetoCompleto)
             : null;
-        String historicoSemContatos = AutoAtendimentoTextHelper.formatarHistoricoConversa(
-            mensagens, LIMITE_MENSAGENS_HISTORICO_CONVERSA, LIMITE_CHARS_MENSAGEM_HISTORICO,
-            ContatoLiberadoDetector::textoParaIa
-        );
-        String historicoParaIa = ConversaContextoProjetoResolver.montarHistoricoParaIa(historicoSemContatos, enviosAnteriores);
+        String historicoParaIa = ConversaContextoProjetoResolver.montarHistoricoParaIa(historico, enviosAnteriores);
         String resposta;
         String avisoQualidade = null;
         try {
@@ -189,7 +184,6 @@ class AutoAtendimentoConversaHandler {
             ultimaRecebida,
             resposta,
             historico,
-            historicoSemContatos,
             contextoProjeto,
             enviosAnteriores,
             modo == ModoSistema.ENSINAMENTO,
@@ -349,7 +343,6 @@ class AutoAtendimentoConversaHandler {
         MensagemConversa ultimaRecebida,
         String resposta,
         String historico,
-        String historicoSemContatos,
         String contextoProjeto,
         String enviosAnteriores,
         boolean ensino,
@@ -388,7 +381,6 @@ class AutoAtendimentoConversaHandler {
             .tituloProjeto(conversa.getNomeProjeto())
             .mensagem(resposta)
             .historicoConversa(historico)
-            .historicoConversaParaIa(historicoSemContatos)
             .contextoProjeto(contextoProjeto)
             .enviosAnteriores(enviosAnteriores)
             .mensagemGatilhoId(ultimaRecebida.getId())

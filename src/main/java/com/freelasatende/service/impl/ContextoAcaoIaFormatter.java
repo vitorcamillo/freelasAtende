@@ -16,12 +16,13 @@ final class ContextoAcaoIaFormatter {
             .append(" | projetoId: ").append(acao.getProjetoId() != null ? acao.getProjetoId() : "-")
             .append(" | conversaId: ").append(acao.getConversaId() != null ? acao.getConversaId() : "-")
             .append("\nResumo interno: ").append(valorTexto(acao.getResumo()))
-            .append("\nObservações humanas anteriores: ").append(valorTexto(acao.getObservacaoUsuario()))
+            .append("\nObservações humanas anteriores: ").append(ContatoLiberadoDetector.textoParaIa(valorTexto(acao.getObservacaoUsuario())))
             .append("\nOrientação humana nova: ").append(valorTexto(orientacao));
 
         appendCampoPayload(contexto, payload, "contextoProjeto", "\n\nContexto do projeto lido:\n");
         appendCampoPayload(contexto, payload, "enviosAnteriores", "\n\nO que eu ja enviei neste projeto:\n");
-        appendCampoPayload(contexto, payload, "historicoConversaParaIa", "\n\nHistórico limpo da conversa:\n");
+        // Card antigo guarda o historico em claro e ja concatenado: com aviso de contato, sai inteiro.
+        appendTexto(contexto, ContatoLiberadoDetector.textoParaIa(payload.path("historicoConversa").asText("")), "\n\nHistórico limpo da conversa:\n");
         appendTexto(contexto, ContatoLiberadoDetector.textoParaIa(payload.path("mensagemGatilhoTexto").asText("")), "\n\nMensagem do cliente que disparou a resposta:\n");
         appendListaPayload(contexto, payload, "duvidas", "\n\nDúvidas originais da IA:\n");
         appendMensagensPayload(contexto, payload, "ultimasMensagensCliente", "\n\nÚltimas falas do cliente:\n");
@@ -49,7 +50,7 @@ final class ContextoAcaoIaFormatter {
         }
         sb.append(titulo);
         for (JsonNode item : lista) {
-            String texto = item.asText("");
+            String texto = ContatoLiberadoDetector.textoParaIa(item.asText(""));
             if (!texto.isBlank()) {
                 sb.append("- ").append(texto).append("\n");
             }

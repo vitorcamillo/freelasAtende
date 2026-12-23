@@ -24,8 +24,13 @@ class ContatoLiberadoDetectorTest {
     void preservaPerguntaGenericaMasOmiteContatoEAvisoExplicito() {
         String pergunta = "O sistema deve guardar os dados de contato do cliente, qual o prazo?";
         assertEquals(pergunta, ContatoLiberadoDetector.textoParaIa(pergunta));
+        String reuniao = "Você pode contatá-los diretamente ou precisa que eu agende uma reunião?";
+        assertEquals(reuniao, ContatoLiberadoDetector.textoParaIa(reuniao));
         String omitido = "[Contato liberado pela plataforma. Dados omitidos.]";
         assertEquals(omitido, ContatoLiberadoDetector.textoParaIa("Dados de contato do cliente: a@example.com"));
+        assertEquals(omitido, ContatoLiberadoDetector.textoParaIa("Dados de contato do cliente:\nNome: Alice"));
+        assertEquals(omitido, ContatoLiberadoDetector.textoParaIa("Dados de contato do cliente:\nSkype: alice.x"));
+        assertEquals(omitido, ContatoLiberadoDetector.textoParaIa("Dados de contato do cliente: @alice"));
         assertEquals(omitido, ContatoLiberadoDetector.textoParaIa("Divulgamos agora os dados de contato: @usuario"));
     }
 

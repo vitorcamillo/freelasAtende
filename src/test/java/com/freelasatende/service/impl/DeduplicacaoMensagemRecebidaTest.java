@@ -113,14 +113,45 @@ class DeduplicacaoMensagemRecebidaTest {
         var json = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(hooks).criarOuRecuperarAcaoConversa(any(), anyString(), json.capture(), anyString(), any());
         var payload = new ObjectMapper().readTree(json.getValue());
-        assertTrue(payload.path("historicoConversa").asText().contains("Alice Example"));
+        assertFalse(payload.path("historicoConversa").asText().contains("Alice Example"));
         assertTrue(payload.path("mensagemGatilhoTexto").asText().contains("cliente@example.com"));
-        assertTrue(payload.path("historicoConversaParaIa").asText().contains("Qual o prazo?"));
         String contexto = ContextoAcaoIaFormatter.montar(pendente, payload, "Reescreva");
         assertTrue(contexto.contains("Qual o prazo?"));
         for (String dado : List.of("Alice Example", "Cliente Teste", "cliente@example.com", "90000-0000")) {
             assertFalse(contexto.contains(dado));
         }
+    }
+
+    @Test
+    @DisplayName("Card antigo com contato em claro nao leva o contato para a reescrita da IA")
+    void cardAntigoNaoVazaContatoNaReescrita() {
+        var payload = new ObjectMapper().createObjectNode()
+            .put("historicoConversa", "Cliente: " + AVISO + "\n")
+            .put("mensagemGatilhoTexto", AVISO);
+        payload.putArray("duvidas").add("Como responder: \"" + AVISO.substring(0, 87) + "...\"?");
+
+        pendente.setObservacaoUsuario("Duvida IA: " + AVISO.substring(0, 87) + "... | Resposta: ok");
+
+        String contexto = ContextoAcaoIaFormatter.montar(pendente, payload, "Reescreva");
+
+        assertTrue(contexto.contains("Dados omitidos"));
+        for (String dado : List.of("Nome do cliente: C", "cliente@example.com", "90000-0000")) {
+            assertFalse(contexto.contains(dado));
+        }
+    }
+
+    @Test
+    @DisplayName("Historico de conversa longa nao e gravado em dobro no payload")
+    void payloadNaoDuplicaHistoricoDeConversaLonga() throws Exception {
+        MensagemConversa[] longas = java.util.stream.LongStream.rangeClosed(1, 40)
+            .mapToObj(id -> mensagem(id, "x".repeat(900)))
+            .toArray(MensagemConversa[]::new);
+
+        rodar(PlataformaFreela.WORKANA, longas);
+
+        var json = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(hooks).criarOuRecuperarAcaoConversa(any(), anyString(), json.capture(), anyString(), any());
+        assertTrue(json.getValue().getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 65_535);
     }
 
     @Test
