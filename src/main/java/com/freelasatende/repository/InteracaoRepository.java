@@ -103,5 +103,8 @@ public interface InteracaoRepository extends JpaRepository<Interacao, Long> {
         );
     }
 
-    boolean existsByTipoAndConteudoContaining(TipoInteracao tipo, String conteudo);
+    // Sem "Containing": o % inicial confunde chaves parecidas e ignora idx_interacoes_tipo_conteudo.
+    boolean existsByTipoAndConteudoStartingWith(TipoInteracao tipo, String prefixo);
+
+    boolean existsByTipoAndConteudo(TipoInteracao tipo, String conteudo);
 }

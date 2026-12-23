@@ -34,6 +34,8 @@ class AutoAtendimentoConversaHandler {
 
     private static final int LIMITE_MENSAGENS_HISTORICO_CONVERSA = 40;
     private static final int LIMITE_CHARS_MENSAGEM_HISTORICO = 900;
+    /** Fecha o id na chave gravada: sem ele, a mensagem 12 casaria com a 123. */
+    private static final String FIM_CHAVE_MENSAGEM = " | ";
 
     private final MarketplaceAdapterRegistry marketplaceAdapterRegistry;
     private final AvaliadorIaService avaliadorIaService;
@@ -105,7 +107,8 @@ class AutoAtendimentoConversaHandler {
         String chaveMensagem = "plataforma:" + plataforma.key()
             + "|conversa:" + conversa.getIdConversa()
             + "|mensagem:" + ultimaRecebida.getId();
-        if (interacaoRepository.existsByTipoAndConteudoContaining(TipoInteracao.MENSAGEM_RECEBIDA, chaveMensagem)) {
+        if (interacaoRepository.existsByTipoAndConteudoStartingWith(
+            TipoInteracao.MENSAGEM_RECEBIDA, chaveMensagem + FIM_CHAVE_MENSAGEM)) {
             pendenteNaConversa
                 .filter(acao -> respostaPendenteAtualizadaParaMensagem(acao, ultimaRecebida))
                 .filter(acao -> !acaoTemTelegramRegistrado(acao))
@@ -254,7 +257,7 @@ class AutoAtendimentoConversaHandler {
         ModoSistema modo
     ) {
         hooks.registrarInteracao(plataforma, projeto.getId(), projeto.getTitulo(), TipoInteracao.MENSAGEM_RECEBIDA,
-            chaveMensagem + " | " + ultimaRecebida.getTexto(), modo);
+            chaveMensagem + FIM_CHAVE_MENSAGEM + ultimaRecebida.getTexto(), modo);
     }
 
     private Optional<AcaoPendente> buscarRespostaPendenteConversa(PlataformaFreela plataforma, Long conversaId) {

@@ -1,0 +1,244 @@
+package com.freelasatende.service.impl;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.freelasatende.model.dto.ConversaResumo;
+import com.freelasatende.model.dto.MensagemConversa;
+import com.freelasatende.model.entity.AcaoPendente;
+import com.freelasatende.model.entity.Interacao;
+import com.freelasatende.model.entity.Projeto;
+import com.freelasatende.model.enums.ModoSistema;
+import com.freelasatende.model.enums.PlataformaFreela;
+import com.freelasatende.model.enums.StatusAcaoPendente;
+import com.freelasatende.model.enums.TipoAcaoPendente;
+import com.freelasatende.model.enums.TipoInteracao;
+import com.freelasatende.policy.OperationalSafetyPolicy;
+import com.freelasatende.repository.AcaoPendenteRepository;
+import com.freelasatende.repository.InteracaoRepository;
+import com.freelasatende.repository.ProjetoRepository;
+import com.freelasatende.service.interfaceServico.AvaliadorIaService;
+import com.freelasatende.service.interfaceServico.MarketplaceAdapter;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@DataJpaTest
+@ActiveProfiles("test")
+class DeduplicacaoMensagemRecebidaTest {
+
+    private static final String AVISO = "Portanto divulgamos agora os dados de contato do empregador. "
+        + "Nome do cliente: Cliente Teste E-mail: cliente@example.com Telefone: (11) 90000-0000";
+
+    @Autowired
+    private InteracaoRepository interacaoRepository;
+
+    private MarketplaceAdapter adapter;
+    private AvaliadorIaService avaliadorIaService;
+    private AcaoPendenteRepository acaoPendenteRepository;
+    private ProjetoRepository projetoRepository;
+    private AutoAtendimentoConversaHandler.Hooks hooks;
+    private AcaoPendente pendente;
+
+    @BeforeEach
+    void setUp() {
+        adapter = mock(MarketplaceAdapter.class);
+        avaliadorIaService = mock(AvaliadorIaService.class);
+        acaoPendenteRepository = mock(AcaoPendenteRepository.class);
+        projetoRepository = mock(ProjetoRepository.class);
+        hooks = mock(AutoAtendimentoConversaHandler.Hooks.class);
+        pendente = AcaoPendente.builder()
+            .tipo(TipoAcaoPendente.RESPONDER_CONVERSA)
+            .status(StatusAcaoPendente.PENDENTE)
+            .build();
+
+        when(avaliadorIaService.sugerirRespostaConversa(any(Projeto.class), anyString(), anyString()))
+            .thenReturn("Sim, consigo seguir por aqui.");
+        when(acaoPendenteRepository.findFirstByPlataformaAndConversaIdAndTipoAndStatusOrderByDataCriacaoDesc(
+            any(),
+            any(),
+            any(),
+            any()
+        )).thenReturn(Optional.empty());
+        when(hooks.criarOuRecuperarAcaoConversa(any(), anyString(), anyString(), anyString(), any()))
+            .thenReturn(pendente);
+        doAnswer(invocation -> {
+            new HistoricoServiceImpl(interacaoRepository).registrarInteracao(Interacao.builder()
+                .plataforma(invocation.getArgument(0))
+                .projetoId(invocation.getArgument(1))
+                .projetoTitulo(invocation.getArgument(2))
+                .tipo(invocation.getArgument(3))
+                .conteudo(invocation.getArgument(4))
+                .modoUsado(invocation.getArgument(5))
+                .build());
+            return null;
+        }).when(hooks).registrarInteracao(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Contato liberado em mensagem comum alerta e cria rascunho uma unica vez")
+    void contatoLiberadoEmMensagemComumNaoRepeteAlertaNemRascunho() throws Exception {
+        MensagemConversa mensagem = mensagem(12L, AVISO);
+
+        rodar(PlataformaFreela.WORKANA, mensagem);
+        rodar(PlataformaFreela.WORKANA, mensagem);
+
+        alertas(1);
+        rascunhos(1);
+    }
+
+    @Test
+    @DisplayName("Mensagem 123 ja tratada nao esconde a mensagem 12")
+    void mensagem123JaTratadaNaoEscondeMensagem12() throws Exception {
+        gravar("plataforma:WORKANA|conversa:77|mensagem:123 | texto antigo");
+
+        rodar(PlataformaFreela.WORKANA, mensagem(12L, "Ainda precisa fazer?"));
+
+        rascunhos(1);
+    }
+
+    @Test
+    @DisplayName("Contato da mensagem 123 ja avisado nao esconde o contato da mensagem 12")
+    void contatoDa123JaAvisadoNaoEscondeContatoDa12() throws Exception {
+        gravar("Contato do cliente liberado pela plataforma. "
+            + "contato-liberado|plataforma:WORKANA|conversa:77|mensagem:123");
+
+        rodar(PlataformaFreela.WORKANA, mensagem(12L, AVISO));
+
+        alertas(1);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PlataformaFreela.class)
+    @DisplayName("Registro antigo normal continua suprimindo o rascunho da mesma mensagem")
+    void registroAntigoNormalSuprimeRascunho(PlataformaFreela plataforma) throws Exception {
+        gravar("plataforma:" + plataforma.key() + "|conversa:77|mensagem:12 | Ainda precisa fazer?");
+
+        rodar(plataforma, mensagem(12L, "Ainda precisa fazer?"));
+
+        rascunhos(0);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PlataformaFreela.class)
+    @DisplayName("Registro antigo ignorado por escopo continua suprimindo o rascunho da mesma mensagem")
+    void registroAntigoIgnoradoPorEscopoSuprimeRascunho(PlataformaFreela plataforma) throws Exception {
+        gravar("plataforma:" + plataforma.key() + "|conversa:77|mensagem:12 "
+            + "| Ignorado por escopo: fora do foco | Ainda precisa fazer?");
+
+        rodar(plataforma, mensagem(12L, "Ainda precisa fazer?"));
+
+        rascunhos(0);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PlataformaFreela.class)
+    @DisplayName("Contato antigo ja avisado continua suprimindo o alerta da mesma mensagem")
+    void contatoAntigoJaAvisadoSuprimeAlerta(PlataformaFreela plataforma) throws Exception {
+        gravar("Contato do cliente liberado pela plataforma. "
+            + "contato-liberado|plataforma:" + plataforma.key()
+            + "|conversa:77|mensagem:12");
+
+        rodar(plataforma, mensagem(12L, AVISO));
+
+        alertas(0);
+    }
+
+    @Test
+    @DisplayName("Sublinhado na chave da plataforma nao funciona como curinga")
+    void sublinhadoNaChaveDaPlataformaNaoEhCuringa() throws Exception {
+        gravar("plataforma:FREELANCERXBR|conversa:77|mensagem:12 | texto");
+
+        rodar(PlataformaFreela.FREELANCER_BR, mensagem(12L, "texto"));
+
+        rascunhos(1);
+    }
+
+    @Test
+    @DisplayName("Texto longo cortado no historico ainda deduplica a mesma mensagem")
+    void textoLongoCortadoAindaDeduplicaMesmaMensagem() throws Exception {
+        String textoLongo = "x".repeat(6000);
+        MensagemConversa mensagem = mensagem(12L, textoLongo);
+
+        rodar(PlataformaFreela.WORKANA, mensagem);
+        rodar(PlataformaFreela.WORKANA, mensagem);
+
+        rascunhos(1);
+    }
+
+    private void rodar(PlataformaFreela plataforma, MensagemConversa... mensagens) throws Exception {
+        when(adapter.plataforma()).thenReturn(plataforma);
+        when(adapter.listarMensagensConversa(77L)).thenReturn(List.of(mensagens));
+
+        AutoAtendimentoConversaHandler handler = new AutoAtendimentoConversaHandler(
+            new MarketplaceAdapterRegistry(List.of(adapter)),
+            avaliadorIaService,
+            acaoPendenteRepository,
+            interacaoRepository,
+            projetoRepository,
+            new ObjectMapper(),
+            new OperationalSafetyPolicy(),
+            hooks,
+            true,
+            false
+        );
+        ConversaResumo conversa = ConversaResumo.builder()
+            .plataforma(plataforma)
+            .idConversa(77L)
+            .idProjeto(plataforma.idInterno(123L))
+            .nomeProjeto("Projeto Teste")
+            .nomeCliente("Cliente Teste")
+            .build();
+
+        handler.processarConversa(conversa, ModoSistema.REGULAR);
+    }
+
+    private MensagemConversa mensagem(long id, String texto) {
+        return MensagemConversa.builder()
+            .id(id)
+            .idConversa(77L)
+            .texto(texto)
+            .dataCriacaoMillis(1000L)
+            .enviadaPorMim(false)
+            .sistema(false)
+            .excluida(false)
+            .build();
+    }
+
+    private void gravar(String conteudo) {
+        interacaoRepository.saveAndFlush(Interacao.builder()
+            .plataforma(PlataformaFreela.padrao())
+            .tipo(TipoInteracao.MENSAGEM_RECEBIDA)
+            .conteudo(conteudo)
+            .build());
+    }
+
+    private void rascunhos(int vezes) {
+        verify(hooks, times(vezes)).criarOuRecuperarAcaoConversa(
+            any(),
+            anyString(),
+            anyString(),
+            anyString(),
+            eq(ModoSistema.REGULAR)
+        );
+    }
+
+    private void alertas(int vezes) {
+        verify(hooks, times(vezes)).alertarContatoLiberado(anyString());
+    }
+}

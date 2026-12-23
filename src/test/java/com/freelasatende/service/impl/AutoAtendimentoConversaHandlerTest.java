@@ -190,7 +190,7 @@ class AutoAtendimentoConversaHandlerTest {
         )).thenReturn(Optional.of(pendente));
 
         InteracaoRepository interacaoRepository = mock(InteracaoRepository.class);
-        when(interacaoRepository.existsByTipoAndConteudoContaining(
+        when(interacaoRepository.existsByTipoAndConteudoStartingWith(
             eq(TipoInteracao.MENSAGEM_RECEBIDA),
             anyString()
         )).thenReturn(true);
@@ -274,7 +274,7 @@ class AutoAtendimentoConversaHandlerTest {
         // Um erro de IA anterior nao pode mais "estacionar" a conversa: a cada rodada
         // o sistema tenta gerar o rascunho de novo ate conseguir responder.
         ConversaFixture fixture = criarFixture(plataforma, ModoSistema.REGULAR);
-        when(fixture.interacaoRepository().existsByTipoAndConteudoContaining(
+        when(fixture.interacaoRepository().existsByTipoAndConteudoStartingWith(
             eq(TipoInteracao.MENSAGEM_ERRO),
             org.mockito.ArgumentMatchers.contains("|mensagem:8801")
         )).thenReturn(true);

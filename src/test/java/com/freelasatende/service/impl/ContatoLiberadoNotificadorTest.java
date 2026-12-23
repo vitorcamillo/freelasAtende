@@ -73,7 +73,7 @@ class ContatoLiberadoNotificadorTest {
     @Test
     @DisplayName("mensagem de sistema com contato liberado vira alerta no Telegram")
     void avisaContatoLiberado() {
-        when(interacaoRepository.existsByTipoAndConteudoContaining(any(), anyString())).thenReturn(false);
+        when(interacaoRepository.existsByTipoAndConteudo(any(), anyString())).thenReturn(false);
 
         int alertados = ContatoLiberadoNotificador.notificar(
             conversa, projeto, List.of(mensagem(5L, AVISO, true, false)),
@@ -94,7 +94,7 @@ class ContatoLiberadoNotificadorTest {
     @Test
     @DisplayName("nao repete alerta de mensagem ja registrada")
     void naoRepeteAlerta() {
-        when(interacaoRepository.existsByTipoAndConteudoContaining(any(), anyString())).thenReturn(true);
+        when(interacaoRepository.existsByTipoAndConteudo(any(), anyString())).thenReturn(true);
 
         int alertados = ContatoLiberadoNotificador.notificar(
             conversa, projeto, List.of(mensagem(5L, AVISO, true, false)),
@@ -107,7 +107,7 @@ class ContatoLiberadoNotificadorTest {
     @Test
     @DisplayName("conversa comum nao gera alerta")
     void conversaComumNaoAlerta() {
-        when(interacaoRepository.existsByTipoAndConteudoContaining(any(), anyString())).thenReturn(false);
+        when(interacaoRepository.existsByTipoAndConteudo(any(), anyString())).thenReturn(false);
 
         int alertados = ContatoLiberadoNotificador.notificar(
             conversa, projeto,

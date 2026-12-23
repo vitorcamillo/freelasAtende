@@ -47,8 +47,10 @@ final class ContatoLiberadoNotificador {
             if (contato.isEmpty()) {
                 continue;
             }
-            String chave = chave(plataforma, conversa.getIdConversa(), mensagem.getId());
-            if (interacaoRepository.existsByTipoAndConteudoContaining(TipoInteracao.MENSAGEM_RECEBIDA, chave)) {
+            // Comparado por igualdade com o que ja foi gravado: mudar este texto repete alertas antigos.
+            String registro = "Contato do cliente liberado pela plataforma. "
+                + chave(plataforma, conversa.getIdConversa(), mensagem.getId());
+            if (interacaoRepository.existsByTipoAndConteudo(TipoInteracao.MENSAGEM_RECEBIDA, registro)) {
                 continue;
             }
             hooks.registrarInteracao(
@@ -56,7 +58,7 @@ final class ContatoLiberadoNotificador {
                 projeto.getId(),
                 projeto.getTitulo(),
                 TipoInteracao.MENSAGEM_RECEBIDA,
-                "Contato do cliente liberado pela plataforma. " + chave,
+                registro,
                 modo
             );
             hooks.alertarContatoLiberado(AutoAtendimentoTextHelper.formatarContatoLiberado(
