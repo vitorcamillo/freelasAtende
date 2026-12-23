@@ -83,6 +83,9 @@ ENTRYPOINT ["/app/docker-entrypoint.sh"]
 # entre uma volta e outra do wait. O trap repassa o TERM para encerramento
 # limpo, senao o container so morreria no timeout do Docker.
 # [2026-11-12] Flags da JVM vem de $JAVA_OPTS (sobrescrevivel no Coolify sem
-# rebuild). Padrao -Xms128m -Xmx512m: medido por jstat em producao, old gen
+# rebuild). Padrao -Xms64m -Xmx512m: medido por jstat em producao, old gen
 # vivo ~146MB e metaspace ~102MB; 512m deixa ~3x de folga. Vazio = padrao.
-CMD ["sh", "-c", "Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp >/tmp/xvfb.log 2>&1 & export DISPLAY=:99; java ${JAVA_OPTS:--Xms128m -Xmx512m -XX:MaxMetaspaceSize=160m} -jar /app/app.jar & APP_PID=$!; trap 'kill -TERM $APP_PID 2>/dev/null' TERM INT; while kill -0 $APP_PID 2>/dev/null; do wait $APP_PID; CODIGO=$?; done; exit ${CODIGO:-0}"]
+# MALLOC_ARENA_MAX: o glibc cria ate 32 arenas (8 por nucleo) e retem o que foi
+# liberado; medido 82 MB em producao em 23/12/2026.
+ENV MALLOC_ARENA_MAX=2
+CMD ["sh", "-c", "Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp >/tmp/xvfb.log 2>&1 & export DISPLAY=:99; java ${JAVA_OPTS:--Xms64m -Xmx512m -XX:MaxMetaspaceSize=160m} -jar /app/app.jar & APP_PID=$!; trap 'kill -TERM $APP_PID 2>/dev/null' TERM INT; while kill -0 $APP_PID 2>/dev/null; do wait $APP_PID; CODIGO=$?; done; exit ${CODIGO:-0}"]
