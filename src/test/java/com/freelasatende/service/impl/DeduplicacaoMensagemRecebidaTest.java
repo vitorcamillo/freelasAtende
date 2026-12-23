@@ -163,6 +163,25 @@ class DeduplicacaoMensagemRecebidaTest {
     }
 
     @Test
+    @DisplayName("Resposta a duvida de card antigo nao leva o contato da pergunta para a IA")
+    void respostaDeDuvidaDeCardAntigoOmiteContato() {
+        var payload = new ObjectMapper().createObjectNode()
+            .put("mensagem", "Rascunho atual")
+            .put("mensagemGatilhoTexto", AVISO)
+            .put("perguntaParaUsuario", "Como responder: " + AVISO + "?");
+        pendente.setPayloadJson(payload.toString());
+        when(acaoPendenteRepository.findById(1L)).thenReturn(Optional.of(pendente));
+
+        new AutoAtendimentoFeedbackHandler(acaoPendenteRepository, new ObjectMapper(), avaliadorIaService, null, null,
+            mock(AutoAtendimentoAprendizadoHelper.class), mock(AutoAtendimentoFeedbackHandler.Hooks.class), false, true)
+            .responderDuvidaIa(1L, "Pode responder", "");
+
+        verify(avaliadorIaService).reescreverRascunhoComOrientacao(
+            argThat(contexto -> !contexto.contains("cliente@example.com")), eq("Rascunho atual"),
+            argThat(orientacao -> !orientacao.contains("cliente@example.com") && orientacao.contains("Pode responder")));
+    }
+
+    @Test
     @DisplayName("Contato liberado em mensagem comum alerta e cria rascunho uma unica vez")
     void contatoLiberadoEmMensagemComumNaoRepeteAlertaNemRascunho() throws Exception {
         MensagemConversa mensagem = mensagem(12L, AVISO);
