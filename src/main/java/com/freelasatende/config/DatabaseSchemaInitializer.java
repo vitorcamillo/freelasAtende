@@ -83,6 +83,21 @@ class DatabaseSchemaInitializer implements ApplicationRunner {
         criarIndiceSeAusente("acoes_pendentes", "idx_acoes_status",
             "ALTER TABLE acoes_pendentes ADD INDEX idx_acoes_status (status), "
                 + "ALGORITHM=INPLACE, LOCK=NONE");
+        // Ultima acao por plataforma/tipo/status, sem projeto nem conversa: os indices acima tem
+        // essas colunas no meio e nao atendem. Medido em 3,5 dias: 16 milhoes de linhas lidas em
+        // 1.466 chamadas. data_atualizacao no fim evita o filesort do ORDER BY ... DESC LIMIT 1.
+        criarIndiceSeAusente("acoes_pendentes", "idx_acoes_plataforma_tipo_status_atualizacao",
+            "ALTER TABLE acoes_pendentes ADD INDEX idx_acoes_plataforma_tipo_status_atualizacao "
+                + "(plataforma, tipo, status, data_atualizacao), ALGORITHM=INPLACE, LOCK=NONE");
+        // mensagens_cliente_registro so tinha a chave primaria. O fingerprint fica fora de
+        // proposito: projeto ou conversa ja reduz a busca a poucas linhas, e assim dois indices
+        // atendem as consultas com e sem fingerprint.
+        criarIndiceSeAusente("mensagens_cliente_registro", "idx_mensagens_plataforma_projeto_status",
+            "ALTER TABLE mensagens_cliente_registro ADD INDEX idx_mensagens_plataforma_projeto_status "
+                + "(plataforma, projeto_id, status), ALGORITHM=INPLACE, LOCK=NONE");
+        criarIndiceSeAusente("mensagens_cliente_registro", "idx_mensagens_plataforma_conversa_status",
+            "ALTER TABLE mensagens_cliente_registro ADD INDEX idx_mensagens_plataforma_conversa_status "
+                + "(plataforma, conversa_id, status), ALGORITHM=INPLACE, LOCK=NONE");
         criarIndiceUnicoProjetosSeAusente();
         criarIndiceSeAusente("interacoes", "idx_interacoes_data",
             "ALTER TABLE interacoes ADD INDEX idx_interacoes_data "

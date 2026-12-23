@@ -171,9 +171,33 @@ class DatabaseSchemaInitializerTest {
         verify(jdbcTemplate).execute(contains(
             "idx_acoes_plataforma_conversa_tipo_status (plataforma, conversa_id, tipo, status, data_criacao)"));
         verify(jdbcTemplate).execute(contains("idx_acoes_status (status)"));
-        verify(jdbcTemplate, times(3)).execute(contains("ALTER TABLE acoes_pendentes ADD INDEX"));
-        verify(jdbcTemplate, times(3)).execute(contains("ALGORITHM=INPLACE, LOCK=NONE"));
+        verify(jdbcTemplate).execute(contains(
+            "idx_acoes_plataforma_tipo_status_atualizacao (plataforma, tipo, status, data_atualizacao)"));
+        verify(jdbcTemplate, times(4)).execute(contains("ALTER TABLE acoes_pendentes ADD INDEX"));
+        verify(jdbcTemplate, times(4)).execute(org.mockito.ArgumentMatchers.matches(
+            "ALTER TABLE acoes_pendentes ADD INDEX .*ALGORITHM=INPLACE, LOCK=NONE"));
         verify(jdbcTemplate, never()).execute(contains("ALTER TABLE interacoes"));
+    }
+
+    /** Regressao real: a tabela so tinha a chave primaria e era lida inteira a cada validacao. */
+    @Test
+    void criaIndicesDeMensagensClienteSoQuandoAusentes() throws Exception {
+        JdbcTemplate jdbcTemplate = jdbcComIndicesExistentesExcetoUnicoDeProjetos();
+        when(jdbcTemplate.queryForList(contains("information_schema.statistics"),
+            org.mockito.ArgumentMatchers.eq(String.class),
+            org.mockito.ArgumentMatchers.eq("mensagens_cliente_registro"), anyString()))
+            .thenReturn(List.of());
+
+        new DatabaseSchemaInitializer(dataSourceMySql(), jdbcTemplate)
+            .run(new DefaultApplicationArguments(new String[0]));
+
+        verify(jdbcTemplate).execute("ALTER TABLE mensagens_cliente_registro ADD INDEX "
+            + "idx_mensagens_plataforma_projeto_status (plataforma, projeto_id, status), "
+            + "ALGORITHM=INPLACE, LOCK=NONE");
+        verify(jdbcTemplate).execute("ALTER TABLE mensagens_cliente_registro ADD INDEX "
+            + "idx_mensagens_plataforma_conversa_status (plataforma, conversa_id, status), "
+            + "ALGORITHM=INPLACE, LOCK=NONE");
+        verify(jdbcTemplate, never()).execute(contains("ALTER TABLE acoes_pendentes"));
     }
 
     private JdbcTemplate jdbcComIndicesExistentesExcetoUnicoDeProjetos() throws Exception {

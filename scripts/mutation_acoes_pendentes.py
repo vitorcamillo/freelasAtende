@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mutacao focal dos indices de acoes_pendentes (18/10/2026).
+"""Mutacao focal dos indices de acoes_pendentes e mensagens_cliente_registro.
 
 Aplica um mutante por vez no DatabaseSchemaInitializer e roda o teste offline. Mutante so conta
 como morto quando o surefire registra falha de TESTE, nunca de compilacao/infra.
@@ -26,6 +26,13 @@ MUTANTES = [
     ("indice criado com lock",
      '"ALTER TABLE acoes_pendentes ADD INDEX idx_acoes_status (status), "\n                + "ALGORITHM=INPLACE, LOCK=NONE");',
      '"ALTER TABLE acoes_pendentes ADD INDEX idx_acoes_status (status)");'),
+    ("indice da ultima acao sem data_atualizacao",
+     "(plataforma, tipo, status, data_atualizacao)", "(plataforma, tipo, status)"),
+    ("indice de mensagens por projeto sem status",
+     "(plataforma, projeto_id, status)", "(plataforma, projeto_id)"),
+    ("indice de mensagens por conversa removido",
+     '        criarIndiceSeAusente("mensagens_cliente_registro", "idx_mensagens_plataforma_conversa_status",',
+     '        if (false) criarIndiceSeAusente("mensagens_cliente_registro", "idx_mensagens_plataforma_conversa_status",'),
 ]
 
 
