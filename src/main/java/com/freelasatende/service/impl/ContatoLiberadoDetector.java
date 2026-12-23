@@ -27,14 +27,17 @@ final class ContatoLiberadoDetector {
         }
     }
 
-    private static final List<String> GATILHOS = List.of(
-        "divulgamos agora os dados de contato",
+    private static final List<String> GATILHOS_GENERICOS = List.of(
         "dados de contato do empregador",
         "dados de contato do cliente",
+        "contact details of the employer"
+    );
+
+    private static final List<String> GATILHOS_ESPECIFICOS = List.of(
+        "divulgamos agora os dados de contato",
         "voce pode conta-los diretamente",
         "pode contata-los diretamente",
         "releasing the contact details",
-        "contact details of the employer",
         "you may contact them directly",
         "you can contact them directly"
     );
@@ -56,7 +59,12 @@ final class ContatoLiberadoDetector {
 
     // O formato dos campos varia. Omitir o aviso inteiro mesmo se a extracao for parcial.
     static String textoParaIa(String texto) {
-        return ehAviso(texto) ? "[Contato liberado pela plataforma. Dados omitidos.]" : texto;
+        return omitirParaIa(texto) ? "[Contato liberado pela plataforma. Dados omitidos.]" : texto;
+    }
+
+    static boolean omitirParaIa(String texto) {
+        return detectar(texto).filter(contato -> contato.temAlgumDado()
+            || GATILHOS_ESPECIFICOS.stream().anyMatch(normalizar(texto)::contains)).isPresent();
     }
 
     private static boolean ehAviso(String texto) {
@@ -64,7 +72,8 @@ final class ContatoLiberadoDetector {
             return false;
         }
         String normalizado = normalizar(texto);
-        return GATILHOS.stream().anyMatch(normalizado::contains);
+        return GATILHOS_ESPECIFICOS.stream().anyMatch(normalizado::contains)
+            || GATILHOS_GENERICOS.stream().anyMatch(normalizado::contains);
     }
 
     static Optional<ContatoLiberado> detectar(String texto) {

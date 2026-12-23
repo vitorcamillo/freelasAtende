@@ -189,6 +189,7 @@ class AutoAtendimentoConversaHandler {
             ultimaRecebida,
             resposta,
             historico,
+            historicoSemContatos,
             contextoProjeto,
             enviosAnteriores,
             modo == ModoSistema.ENSINAMENTO,
@@ -348,6 +349,7 @@ class AutoAtendimentoConversaHandler {
         MensagemConversa ultimaRecebida,
         String resposta,
         String historico,
+        String historicoSemContatos,
         String contextoProjeto,
         String enviosAnteriores,
         boolean ensino,
@@ -386,6 +388,7 @@ class AutoAtendimentoConversaHandler {
             .tituloProjeto(conversa.getNomeProjeto())
             .mensagem(resposta)
             .historicoConversa(historico)
+            .historicoConversaParaIa(historicoSemContatos)
             .contextoProjeto(contextoProjeto)
             .enviosAnteriores(enviosAnteriores)
             .mensagemGatilhoId(ultimaRecebida.getId())

@@ -21,8 +21,8 @@ final class ContextoAcaoIaFormatter {
 
         appendCampoPayload(contexto, payload, "contextoProjeto", "\n\nContexto do projeto lido:\n");
         appendCampoPayload(contexto, payload, "enviosAnteriores", "\n\nO que eu ja enviei neste projeto:\n");
-        appendCampoPayload(contexto, payload, "historicoConversa", "\n\nHistórico limpo da conversa:\n");
-        appendCampoPayload(contexto, payload, "mensagemGatilhoTexto", "\n\nMensagem do cliente que disparou a resposta:\n");
+        appendCampoPayload(contexto, payload, "historicoConversaParaIa", "\n\nHistórico limpo da conversa:\n");
+        appendTexto(contexto, ContatoLiberadoDetector.textoParaIa(payload.path("mensagemGatilhoTexto").asText("")), "\n\nMensagem do cliente que disparou a resposta:\n");
         appendListaPayload(contexto, payload, "duvidas", "\n\nDúvidas originais da IA:\n");
         appendMensagensPayload(contexto, payload, "ultimasMensagensCliente", "\n\nÚltimas falas do cliente:\n");
         appendMensagensPayload(contexto, payload, "ultimasMensagensMinhas", "\n\nMinhas falas detectadas:\n");
@@ -32,7 +32,10 @@ final class ContextoAcaoIaFormatter {
     }
 
     private static void appendCampoPayload(StringBuilder sb, JsonNode payload, String campo, String titulo) {
-        String valor = payload.path(campo).asText("");
+        appendTexto(sb, payload.path(campo).asText(""), titulo);
+    }
+
+    private static void appendTexto(StringBuilder sb, String valor, String titulo) {
         if (valor == null || valor.isBlank()) {
             return;
         }
@@ -61,10 +64,9 @@ final class ContextoAcaoIaFormatter {
         sb.append(titulo);
         for (JsonNode item : lista) {
             String autor = item.path("autor").asText("-");
-            String nome = item.path("nome").asText("-");
-            String texto = item.path("texto").asText("");
+            String texto = ContatoLiberadoDetector.textoParaIa(item.path("texto").asText(""));
             if (!texto.isBlank()) {
-                sb.append("- ").append(autor).append(" | ").append(nome).append(": ").append(texto).append("\n");
+                sb.append("- ").append(autor).append(": ").append(texto).append("\n");
             }
         }
     }

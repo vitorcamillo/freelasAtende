@@ -30,6 +30,8 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -107,6 +109,26 @@ class DeduplicacaoMensagemRecebidaTest {
                 && !h.contains("90000-0000")),
             eq("[Contato liberado pela plataforma. Dados omitidos.]"));
         verify(hooks).alertarContatoLiberado(contains("cliente@example.com"));
+
+        var json = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(hooks).criarOuRecuperarAcaoConversa(any(), anyString(), json.capture(), anyString(), any());
+        var payload = new ObjectMapper().readTree(json.getValue());
+        assertTrue(payload.path("historicoConversa").asText().contains("Alice Example"));
+        assertTrue(payload.path("mensagemGatilhoTexto").asText().contains("cliente@example.com"));
+        assertTrue(payload.path("historicoConversaParaIa").asText().contains("Qual o prazo?"));
+        String contexto = ContextoAcaoIaFormatter.montar(pendente, payload, "Reescreva");
+        assertTrue(contexto.contains("Qual o prazo?"));
+        for (String dado : List.of("Alice Example", "Cliente Teste", "cliente@example.com", "90000-0000")) {
+            assertFalse(contexto.contains(dado));
+        }
+    }
+
+    @Test
+    void ensinoOmiteContatoAntesDeResumirMensagem() {
+        var aviso = mensagem(12L, AVISO);
+        var conversa = ConversaResumo.builder().nomeProjeto("Projeto").build();
+        assertTrue(ConversaPayloadFormatter.perguntaEnsinoConversa(aviso, conversa).contains("Dados omitidos"));
+        assertTrue(ConversaPayloadFormatter.duvidasInternasConversa(aviso).get(0).contains("Dados omitidos"));
     }
 
     @Test

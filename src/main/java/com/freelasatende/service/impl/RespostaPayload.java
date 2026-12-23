@@ -24,6 +24,7 @@ class RespostaPayload {
     private String tituloProjeto;
     private String mensagem;
     private String historicoConversa;
+    private String historicoConversaParaIa;
     private String contextoProjeto;
     private String enviosAnteriores;
     private Long mensagemGatilhoId;

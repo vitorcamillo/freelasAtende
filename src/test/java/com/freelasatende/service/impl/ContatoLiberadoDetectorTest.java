@@ -21,6 +21,15 @@ class ContatoLiberadoDetectorTest {
         """;
 
     @Test
+    void preservaPerguntaGenericaMasOmiteContatoEAvisoExplicito() {
+        String pergunta = "O sistema deve guardar os dados de contato do cliente, qual o prazo?";
+        assertEquals(pergunta, ContatoLiberadoDetector.textoParaIa(pergunta));
+        String omitido = "[Contato liberado pela plataforma. Dados omitidos.]";
+        assertEquals(omitido, ContatoLiberadoDetector.textoParaIa("Dados de contato do cliente: a@example.com"));
+        assertEquals(omitido, ContatoLiberadoDetector.textoParaIa("Divulgamos agora os dados de contato: @usuario"));
+    }
+
+    @Test
     @DisplayName("detecta o aviso em portugues e extrai nome, email e telefone")
     void detectaAvisoPortugues() {
         var contato = ContatoLiberadoDetector.detectar(AVISO_PT).orElseThrow();

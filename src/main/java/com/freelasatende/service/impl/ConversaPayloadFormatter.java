@@ -151,7 +151,7 @@ final class ConversaPayloadFormatter {
         if (texto == null || texto.isBlank()) {
             return "sem texto visivel";
         }
-        String limpo = texto.replaceAll("\\s+", " ").trim();
+        String limpo = ContatoLiberadoDetector.textoParaIa(texto).replaceAll("\\s+", " ").trim();
         return limpo.length() <= 90 ? limpo : limpo.substring(0, 87) + "...";
     }
 
