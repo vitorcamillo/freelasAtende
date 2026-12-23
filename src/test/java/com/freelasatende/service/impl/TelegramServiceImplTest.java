@@ -288,6 +288,24 @@ class TelegramServiceImplTest {
     }
 
     @Test
+    @DisplayName("Notificacao so e confirmada quando o Telegram aceita, inclusive no reenvio sem formatacao")
+    void notificacaoConfirmadaSoQuandoTelegramAceita() throws Exception {
+        assertTrue(criarService(new CapturingHttpClient(response(200, "{\"ok\":true}")))
+            .notificarComConfirmacao("Contato"));
+        assertTrue(criarService(new CapturingHttpClient(response(400, "{}"), response(200, "{\"ok\":true}")))
+            .notificarComConfirmacao("Contato"));
+        assertFalse(criarService(new CapturingHttpClient(response(400, "{}"), response(400, "{}")))
+            .notificarComConfirmacao("Contato"));
+        assertFalse(criarService(new CapturingHttpClient(response(500, "{}")))
+            .notificarComConfirmacao("Contato"));
+
+        HttpClient semRede = mock(HttpClient.class);
+        when(semRede.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+            .thenThrow(new IOException("request timed out"));
+        assertFalse(criarService(semRede).notificarComConfirmacao("Contato"));
+    }
+
+    @Test
     @DisplayName("Chat formatado preserva Markdown, code fence e divide mensagens longas")
     void chatFormatadoPreservaMarkdownCodeFenceEDivideMensagensLongas() throws Exception {
         CapturingHttpClient httpClient = new CapturingHttpClient(
@@ -334,6 +352,7 @@ class TelegramServiceImplTest {
         ReflectionTestUtils.setField(service, "httpClient", httpClient);
 
         service.enviarNotificacao("Mensagem segura");
+        assertTrue(service.notificarComConfirmacao("Mensagem segura"));
 
         assertEquals(0, httpClient.requestCount());
     }

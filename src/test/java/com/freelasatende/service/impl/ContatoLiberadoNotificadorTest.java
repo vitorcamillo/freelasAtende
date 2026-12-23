@@ -45,7 +45,8 @@ class ContatoLiberadoNotificadorTest {
     void setup() {
         interacaoRepository = mock(InteracaoRepository.class);
         hooks = mock(AutoAtendimentoConversaHandler.Hooks.class);
-        conversa = ConversaResumo.builder()
+        when(hooks.alertarContatoLiberado(any())).thenReturn(true);
+        conversa =ConversaResumo.builder()
             .plataforma(PlataformaFreela.FREELANCER_BR)
             .idConversa(77L)
             .nomeProjeto("Banco de Dados")

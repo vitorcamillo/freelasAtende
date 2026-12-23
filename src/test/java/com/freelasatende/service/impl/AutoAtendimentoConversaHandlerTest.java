@@ -17,20 +17,24 @@ import com.freelasatende.repository.ProjetoRepository;
 import com.freelasatende.service.interfaceServico.AvaliadorIaService;
 import com.freelasatende.service.interfaceServico.MarketplaceAdapter;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -285,6 +289,43 @@ class AutoAtendimentoConversaHandlerTest {
         verify(fixture.hooks()).criarOuRecuperarAcaoConversa(any(), anyString(), anyString(), anyString(), eq(ModoSistema.REGULAR));
         verify(fixture.hooks()).notificarAcaoPendente(fixture.pendente());
         verify(fixture.adapter(), never()).enviarMensagemConversa(any(), anyString());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"user, client, 1", "client, user, 0", "client, client, 1"})
+    void freelancerBrSemDataDecidePelaUltimaMensagemDaPagina(String primeira, String segunda, int rascunhos) throws Exception {
+        String html = """
+            <div class="message-block %s" data-message-id="m1"><div class="message"><p class="text">Primeira</p></div></div>
+            <div class="message-block %s" data-message-id="m2"><div class="message"><p class="text">Segunda</p></div></div>
+            """.formatted(primeira, segunda);
+        ConversaFixture fixture = criarFixture(PlataformaFreela.FREELANCER_BR, ModoSistema.REGULAR,
+            FreelancerBrInboxMapper.listarMensagens(html, 77L));
+
+        fixture.handler().processarConversa(conversa(PlataformaFreela.FREELANCER_BR), ModoSistema.REGULAR);
+
+        verify(fixture.hooks(), times(rascunhos))
+            .criarOuRecuperarAcaoConversa(any(), anyString(), anyString(), anyString(), eq(ModoSistema.REGULAR));
+        verify(fixture.hooks(), times(rascunhos)).notificarAcaoPendente(fixture.pendente());
+    }
+
+    @ParameterizedTest
+    @EnumSource(PlataformaFreela.class)
+    void aprovacaoSoMudaODesempateDoFreelancerBr(PlataformaFreela plataforma) {
+        long noEmpate = plataforma == PlataformaFreela.FREELANCER_BR ? 2L : 1L;
+        Long[][] casos = {{null, null, noEmpate}, {5L, 5L, noEmpate}, {9L, 5L, 1L}, {5L, 9L, 2L}, {9L, null, 1L}, {null, 9L, 2L}};
+        for (Long[] caso : casos) {
+            MensagemConversa.MensagemConversaBuilder mensagem = MensagemConversa.builder().plataforma(plataforma).texto("Oi");
+            ConversaFixture fixture = criarFixture(plataforma, ModoSistema.REGULAR, List.of(
+                mensagem.id(1L).dataCriacaoMillis(caso[0]).build(), mensagem.id(2L).dataCriacaoMillis(caso[1]).build()));
+            var hooks = new AutoAtendimentoActionHooks(new MarketplaceAdapterRegistry(List.of(fixture.adapter())),
+                null, null, null, null, null, null, null, null, false, false);
+            RespostaPayload payload = RespostaPayload.builder().plataforma(plataforma).conversaId(77L).build();
+
+            payload.setMensagemGatilhoId(caso[2]);
+            assertDoesNotThrow(() -> hooks.validarRespostaConversaAindaAtual(payload));
+            payload.setMensagemGatilhoId(3L - caso[2]);
+            assertThrows(IllegalStateException.class, () -> hooks.validarRespostaConversaAindaAtual(payload));
+        }
     }
 
     private ConversaFixture criarFixture(PlataformaFreela plataforma, ModoSistema modo) {

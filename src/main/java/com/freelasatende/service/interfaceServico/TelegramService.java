@@ -15,6 +15,11 @@ public interface TelegramService {
     void enviarNotificacao(String mensagem);
 
     /**
+     * Envia uma notificação simples e informa se o Telegram a aceitou (ou se o envio é simulado).
+     */
+    boolean notificarComConfirmacao(String mensagem);
+
+    /**
      * Envia dúvidas sobre um projeto ao usuário.
      */
     void enviarDuvidas(Projeto projeto, String duvidas);

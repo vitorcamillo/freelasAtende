@@ -17,7 +17,6 @@ import com.freelasatende.repository.InboxConversaAuditoriaRegistroRepository;
 import lombok.RequiredArgsConstructor;
 
 import java.time.LocalDateTime;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -305,9 +304,7 @@ class ControleInboxAuditoriaManager {
         List<MensagemConversa> visiveis = mensagens.stream()
             .filter(InboxAuditoriaDecisionHelper::mensagemVisivelAuditoria)
             .toList();
-        MensagemConversa ultima = visiveis.stream()
-            .max(Comparator.comparing(msg -> msg.getDataCriacaoMillis() != null ? msg.getDataCriacaoMillis() : 0L))
-            .orElse(null);
+        MensagemConversa ultima = UltimaMensagemHelper.maisRecente(visiveis.stream());
         Optional<AcaoPendente> pendente = acaoPendenteRepository
             .findFirstByPlataformaAndConversaIdAndTipoAndStatusOrderByDataCriacaoDesc(
                 conversa.getPlataforma(),

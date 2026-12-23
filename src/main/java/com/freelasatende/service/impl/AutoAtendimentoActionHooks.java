@@ -22,7 +22,6 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.Comparator;
 import java.util.List;
 
 import static com.freelasatende.service.impl.AutoAtendimentoTextHelper.previewLogEnvio;
@@ -229,10 +228,7 @@ class AutoAtendimentoActionHooks implements AutoAtendimentoActionExecutor.Hooks 
     }
 
     private MensagemConversa ultimaMensagemVisivel(List<MensagemConversa> mensagens) {
-        return mensagens.stream()
-            .filter(this::mensagemVisivelConversa)
-            .max(Comparator.comparing(msg -> msg.getDataCriacaoMillis() != null ? msg.getDataCriacaoMillis() : 0L))
-            .orElse(null);
+        return UltimaMensagemHelper.maisRecente(mensagens.stream().filter(this::mensagemVisivelConversa));
     }
 
     private boolean mensagemClienteAcionavel(MensagemConversa mensagem) {

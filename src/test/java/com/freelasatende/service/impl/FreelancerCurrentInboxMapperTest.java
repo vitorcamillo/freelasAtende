@@ -1,11 +1,18 @@
 package com.freelasatende.service.impl;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.freelasatende.config.FreelancerConfig;
+import com.freelasatende.model.dto.MensagemConversa;
 import org.junit.jupiter.api.Test;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FreelancerCurrentInboxMapperTest {
 
@@ -42,5 +49,29 @@ class FreelancerCurrentInboxMapperTest {
         assertEquals("Hello Vitor", mensagens.get(0).getTexto());
         assertEquals("client-one", mensagens.get(0).getNomePessoa());
         assertEquals(1787679000000L, mensagens.get(0).getDataCriacaoMillis());
+        assertEquals(91L, mensagens.get(0).getId());
+    }
+
+    @Test
+    void mensagemSemIdRecebeOMesmoIdEmTodaLeitura() throws Exception {
+        var root = objectMapper.readTree("""
+            {"result":{"messages":[
+              {"message":"Ok","time_created":1787679000,"from_user":123},
+              {"message":"Ok","time_created":1787679060,"from_user":123},
+              {"message":"Ok","time_created":1787679000,"from_user":456},
+              {"message":"Pode ser","time_created":1787679000,"from_user":123}]}}
+            """);
+
+        var primeira = ids(root, 81L);
+
+        assertEquals(primeira, ids(root, 81L));
+        assertEquals(4, Set.copyOf(primeira).size());
+        assertTrue(primeira.stream().allMatch(id -> id > 0));
+        assertTrue(Collections.disjoint(primeira, ids(root, 82L)));
+    }
+
+    private List<Long> ids(JsonNode root, long threadId) {
+        return FreelancerInboxMapper.listarMensagens(root, threadId).stream()
+            .map(MensagemConversa::getId).toList();
     }
 }
