@@ -1,0 +1,1 @@
+- 5253c82: O aceite 2 refere-se ao Temurin 21 da imagem. O commit define MALLOC_ARENA_MAX=2 e reduz o heap inicial para 64 MiB, mantendo o heap máximo em 512 MiB e o limite de metaspace em 160 MiB.
