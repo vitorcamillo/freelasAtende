@@ -227,11 +227,49 @@ class WorkanaLoginDriverlessTest {
         ChromeSessaoLock lock = mock(ChromeSessaoLock.class);
         when(lock.adquirir(anyString())).thenReturn(true);
         JavaDriverless driver = navegador("https://www.workana.com/messages", "Mensagens", LOGADO);
-        when(driver.getCookies()).thenReturn(List.of(Map.of("name", "sessid", "value", "abc")));
+        when(driver.getCookies()).thenReturn(List.of(Map.of("domain", ".workana.com", "name", "sessid", "value", "abc")));
 
         assertTrue(loginCom(config, lock, driver).executarLogin());
 
         assertEquals(Map.of("sessid", "abc"), WorkanaClientSupport.carregarCookies(config, new ObjectMapper()));
+    }
+
+    @Test
+    void enderecoParecidoNaoValeComoSessaoNemRecebeCredencial() throws Exception {
+        Path arquivo = tempDir.resolve("workana-cookies.json");
+        for (String url : List.of("https://workana.com.exemplo.org/messages", "https://falsoworkana.com/messages",
+                "https://exemplo.org/?x=workana.com", "http://www.workana.com/messages")) {
+            Files.writeString(arquivo, "{\"antigo\":\"1\"}");
+            assertFalse(WorkanaLoginDriverless.autenticado(url, "Mensagens", LOGADO), url);
+            JavaDriverless driver = navegador(url, "Mensagens", LOGADO);
+            when(driver.executeScript(org.mockito.ArgumentMatchers.contains("document.querySelectorAll"))).thenReturn(true);
+            ChromeSessaoLock lock = mock(ChromeSessaoLock.class);
+            when(lock.adquirir(anyString())).thenReturn(true);
+            assertFalse(loginCom(configComCookies(arquivo), lock, driver).executarLogin(), url);
+            verify(driver, never()).executeScript(org.mockito.ArgumentMatchers.contains("u@example.com"));
+            verify(driver, never()).getCookies();
+            assertEquals("{\"antigo\":\"1\"}", Files.readString(arquivo));
+        }
+    }
+
+    @Test
+    void cookieDeTerceiroOuSemSessaoPreservaArquivo() throws Exception {
+        Path arquivo = tempDir.resolve("workana-cookies.json");
+        Files.writeString(arquivo, "{\"antigo\":\"1\"}");
+        JavaDriverless driver = navegador("https://www.workana.com/messages", "Mensagens", LOGADO);
+        Map<String, Object> externo = Map.of("domain", "outro.org", "name", "sessid", "value", "externo");
+        Map<String, Object> cloudflare = Map.of("domain", ".workana.com", "name", "cf_clearance", "value", "x");
+        when(driver.getCookies()).thenReturn(List.of(externo, cloudflare));
+        ChromeSessaoLock lock = mock(ChromeSessaoLock.class);
+        when(lock.adquirir(anyString())).thenReturn(true);
+        assertFalse(loginCom(configComCookies(arquivo), lock, driver).executarLogin());
+        assertEquals("{\"antigo\":\"1\"}", Files.readString(arquivo));
+
+        when(driver.getCookies()).thenReturn(List.of(externo, cloudflare,
+            Map.of("domain", ".workana.com", "name", "sessid", "value", "local")));
+        assertTrue(loginCom(configComCookies(arquivo), lock, driver).executarLogin());
+        assertEquals(Map.of("cf_clearance", "x", "sessid", "local"),
+            WorkanaClientSupport.carregarCookies(configComCookies(arquivo), new ObjectMapper()));
     }
 
     @Test
@@ -253,7 +291,7 @@ class WorkanaLoginDriverlessTest {
             return null;
         }).when(driver).get(anyString());
         when(driver.getCurrentUrl()).thenAnswer(inv -> url.get());
-        when(driver.getCookies()).thenReturn(List.of(Map.of("name", "sessid", "value", "novo")));
+        when(driver.getCookies()).thenReturn(List.of(Map.of("domain", "www.workana.com", "name", "sessid", "value", "novo")));
         when(driver.executeScript(anyString())).thenAnswer(inv -> {
             String script = inv.getArgument(0, String.class);
             if ("return document.title".equals(script)) {

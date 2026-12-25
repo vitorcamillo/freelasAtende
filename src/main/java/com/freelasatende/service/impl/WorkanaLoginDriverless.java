@@ -21,7 +21,6 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -47,6 +46,7 @@ import java.util.concurrent.TimeUnit;
 public class WorkanaLoginDriverless {
 
     private static final long PRAZO_DESAFIO_MILLIS = 60_000L;
+    private static final String DOMINIO = "workana.com";
     /** Rotulos de controles de sair. Texto em scripts e conteudo generico nao valida sessao. */
     private static final String[] MARCAS_SESSAO = {
         "/logout", "logout", "log out", "sign out", "cerrar sesión", "encerrar sessão"
@@ -110,6 +110,7 @@ public class WorkanaLoginDriverless {
                 if (abortarSeCaptcha(driver)) {
                     return false;
                 }
+                long inicioLogin = System.currentTimeMillis();
                 preencher(driver, EMAIL_SELECTORS, config.getEmail());
                 preencher(driver, SENHA_SELECTORS, config.getSenha());
                 clicarSubmit(driver);
@@ -129,8 +130,9 @@ public class WorkanaLoginDriverless {
                     gmailOtpReader,
                     "from:workana.com (codigo OR código OR code OR verificacion OR verificação OR verification)"
                 );
+                validarOrigem(driver);
                 if (otp.pareceTelaOtp(driver)) {
-                    otp.resolver(driver);
+                    otp.resolver(driver, inicioLogin);
                 }
             }
 
@@ -243,7 +245,7 @@ public class WorkanaLoginDriverless {
             return false;
         }
         String u = url.toLowerCase(Locale.ROOT);
-        if (!u.contains("workana.com")) {
+        if (!SessaoDoNavegador.urlDaPlataforma(url, DOMINIO)) {
             return false;
         }
         if (u.contains("/login") || u.contains("/signup") || u.contains("/register") || u.contains("challenge")) {
@@ -311,17 +313,21 @@ public class WorkanaLoginDriverless {
     }
 
     private Map<String, String> exportarCookies(JavaDriverless driver) throws Exception {
-        List<Map<String, Object>> cookies = driver.getCookies();
-        Map<String, String> mapa = new LinkedHashMap<>();
-        for (Map<String, Object> cookie : cookies) {
-            Object nome = cookie.get("name");
-            Object valor = cookie.get("value");
-            if (nome != null && valor != null) {
-                mapa.put(nome.toString(), valor.toString());
-            }
+        Map<String, String> mapa = SessaoDoNavegador.filtrar(driver.getCookies(), DOMINIO);
+        // O nome do cookie de sessao da Workana nao e documentado; a pagina logada ja foi conferida e
+        // aqui basta recusar um conjunto so com cookies do Cloudflare e de analytics.
+        if (mapa.keySet().stream().allMatch(nome -> nome.matches("(?i)(cf_|__cf|_cf|_ga|_gid|_gcl|_fbp).*"))) {
+            log.warn("Chrome sem cookie de sessao Workana; arquivo anterior preservado");
+            return Map.of();
         }
         log.info("Cookies Workana exportados do Chrome: {}", mapa.size());
         return mapa;
+    }
+
+    private static void validarOrigem(JavaDriverless driver) {
+        if (!SessaoDoNavegador.urlDaPlataforma(LoginDriverlessDomHelper.urlAtualSegura(driver), DOMINIO)) {
+            throw new IllegalStateException("Origem inválida no login Workana");
+        }
     }
 
     private void preencher(JavaDriverless driver, String[] selectors, String valor) throws InterruptedException {
@@ -339,6 +345,7 @@ public class WorkanaLoginDriverless {
     }
 
     private void injetarValor(JavaDriverless driver, String selector, String valor) {
+        validarOrigem(driver);
         String safe = valor.replace("\\", "\\\\").replace("'", "\\'");
         driver.executeScript(
             "var el = document.querySelector('" + selector.replace("'", "\\'") + "');"
@@ -357,6 +364,7 @@ public class WorkanaLoginDriverless {
     }
 
     private void clicarSubmit(JavaDriverless driver) {
+        validarOrigem(driver);
         StringBuilder cond = new StringBuilder();
         for (String t : SUBMIT_TEXTOS) {
             if (cond.length() > 0) {
