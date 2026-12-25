@@ -23,6 +23,9 @@ final class AcaoPendenteNotificationFormatter {
             case RESPONDER_CONVERSA -> "RESPOSTA";
             case CANCELAR_PROPOSTA -> "CANCELAMENTO";
         };
+        if (acao.getTipo() == TipoAcaoPendente.CANCELAR_PROPOSTA) {
+            textoCliente = "Aprove para cancelar a proposta ou rejeite para mantê-la ativa.";
+        }
         return "Pendencia #" + acao.getId() + " | " + tipoAcao + "\n\n"
             + telegramMessageFormatter.text(PlataformaFreela.normalizar(acao.getPlataforma()).label()) + "\n"
             + telegramMessageFormatter.text(acao.getTituloProjeto()) + "\n"
@@ -74,7 +77,7 @@ final class AcaoPendenteNotificationFormatter {
             case ENVIAR_PERGUNTA -> "Pergunta que sera enviada se aprovar";
             case RESPONDER_CONVERSA -> "Resposta ao cliente";
             case ENVIAR_PROPOSTA -> "Mensagem da proposta que sera enviada se aprovar";
-            case CANCELAR_PROPOSTA -> "Mensagem de cancelamento que sera enviada se aprovar";
+            case CANCELAR_PROPOSTA -> "Decisão sobre a proposta";
         };
     }
 

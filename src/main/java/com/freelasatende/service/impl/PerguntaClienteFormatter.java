@@ -42,9 +42,17 @@ final class PerguntaClienteFormatter {
     }
 
     private static String montarPerguntaObjetiva(List<String> pontos) {
+        String perguntas = montarPerguntasInline(pontos);
+        int quantidade = 0;
+        for (int i = 0; i < perguntas.length(); i++) {
+            if (perguntas.charAt(i) == '?' && ++quantidade == LIMITE_PERGUNTAS_QUALIFICACAO) {
+                perguntas = perguntas.substring(0, i + 1);
+                break;
+            }
+        }
         return "Oi!\n\n"
             + "Li o projeto e queria entender melhor antes de assumir qualquer coisa. "
-            + montarPerguntasInline(pontos)
+            + perguntas
             + "\n\nCom isso eu consigo te responder com um caminho mais certeiro.";
     }
 
@@ -120,7 +128,7 @@ final class PerguntaClienteFormatter {
         if (lower.contains("direitos autorais") || lower.contains("replic")
             || lower.contains("copiar") || lower.contains("referência")
             || lower.contains("referencia")) {
-            return "Esse site que você quer como base é seu ou de terceiros? Só pra eu entender o que posso aproveitar";
+            return "Esse site que você quer como base é seu ou de terceiros?";
         }
 
         if (lower.contains("problema técnico específico")

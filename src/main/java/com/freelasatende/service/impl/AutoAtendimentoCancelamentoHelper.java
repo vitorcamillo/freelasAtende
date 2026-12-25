@@ -60,7 +60,7 @@ final class AutoAtendimentoCancelamentoHelper {
             log.info("Iniciando rotina de cashback de conexões...");
             LocalDateTime agora = LocalDateTime.now();
             List<Interacao> enviadas = acaoPendenteRepository.buscarPropostasParaCancelamento(
-                agora.minusDays(60), agora.minusDays(dias),
+                PlataformaFreela.FREELAS_99, agora.minusDays(60), agora.minusDays(dias),
                 TipoInteracao.PROPOSTA_ENVIADA, TipoInteracao.MENSAGEM_RECEBIDA,
                 TipoAcaoPendente.CANCELAR_PROPOSTA, StatusAcaoPendente.PENDENTE, PageRequest.of(0, 20));
 

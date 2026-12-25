@@ -25,7 +25,7 @@ public interface AcaoPendenteRepository extends JpaRepository<AcaoPendente, Long
     @Query("""
         select p from Interacao p
         where p.tipo = :proposta and p.data >= :inicio and p.data < :limite
-          and p.projetoId is not null and p.plataforma is not null
+          and p.projetoId is not null and p.plataforma = :plataforma
           and not exists (
               select m.id from Interacao m
               where m.plataforma = p.plataforma and m.projetoId = p.projetoId
@@ -37,6 +37,7 @@ public interface AcaoPendenteRepository extends JpaRepository<AcaoPendente, Long
         order by p.data, p.id
         """)
     List<Interacao> buscarPropostasParaCancelamento(
+        @Param("plataforma") PlataformaFreela plataforma,
         @Param("inicio") LocalDateTime inicio, @Param("limite") LocalDateTime limite,
         @Param("proposta") TipoInteracao proposta, @Param("resposta") TipoInteracao resposta,
         @Param("cancelamento") TipoAcaoPendente cancelamento, @Param("pendente") StatusAcaoPendente pendente,

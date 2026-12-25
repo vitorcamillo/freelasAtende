@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,6 +27,17 @@ class PerguntaClienteFormatterTest {
         assertFalse(texto.toLowerCase().contains("passar uma proposta"));
         assertFalse(texto.toLowerCase().contains("prazo e valor"));
         assertFalse(texto.toLowerCase().contains("próxima etapa"));
+    }
+
+    @Test
+    void limitaInterrogacoesDepoisDeFormatarAsDuvidas() {
+        String texto = PerguntaClienteFormatter.montarPerguntaParaCliente(List.of(
+            "Qual a referência?", "Quem fornece o conteúdo? Já está pronto?"
+        ));
+
+        assertTrue(texto.contains("seu ou de terceiros?"));
+        assertTrue(texto.contains("quem fornece o conteúdo?"));
+        assertEquals(2, texto.chars().filter(c -> c == '?').count());
     }
 
     @Test
