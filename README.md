@@ -122,6 +122,8 @@ Todas as variáveis vêm de `src/main/resources/application.yml`, no formato `${
 | `REAL_WRITE_ENABLED` | Permite escrita real nos marketplaces | `false` |
 | `REAL_WRITE_SIMULATE` | Registra envio simulado após a aprovação humana | `false` |
 | `MODO_DEFAULT` | Modo inicial (`ENSINAMENTO`, `REGULAR`, `LIVRE`; ver `docs/OPERACAO_LOCAL.md`) | `ENSINAMENTO` |
+| **Painel e API** | | |
+| `CONTROLE_API_TOKEN` | Token exigido em `/api/**` quando o acesso não vem da própria máquina, o que inclui o painel publicado pelo Docker | Vazio: só a própria máquina acessa |
 
 Com `REAL_WRITE_ENABLED` desligado, nada é enviado aos marketplaces. Com `REAL_WRITE_SIMULATE` ligado, o fluxo registra envio simulado após a aprovação humana.
 

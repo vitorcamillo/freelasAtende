@@ -4,6 +4,8 @@ import com.freelasatende.model.entity.Projeto;
 import com.freelasatende.model.enums.StatusProjeto;
 import com.freelasatende.repository.ProjetoRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,20 +19,18 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ProjetoController {
 
+    private static final String LIMITE_PADRAO = "200";
+    private static final int LIMITE_MAXIMO = 500;
+
     private final ProjetoRepository projetoRepository;
 
     @GetMapping
     public ResponseEntity<List<Projeto>> listarProjetos(
-            @RequestParam(required = false) StatusProjeto status) {
-
-        List<Projeto> projetos;
-        if (status != null) {
-            projetos = projetoRepository.findByStatus(status);
-        } else {
-            projetos = projetoRepository.findAll();
-        }
-
-        return ResponseEntity.ok(projetos);
+            @RequestParam(required = false) StatusProjeto status,
+            @RequestParam(defaultValue = LIMITE_PADRAO) int limite) {
+        return ResponseEntity.ok(status != null
+            ? projetoRepository.listarRecentesPorStatus(status, pagina(limite))
+            : projetoRepository.listarRecentes(pagina(limite)));
     }
 
     @GetMapping("/{id}")
@@ -41,10 +41,13 @@ public class ProjetoController {
     }
 
     @GetMapping("/nao-processados")
-    public ResponseEntity<List<Projeto>> projetosNaoProcessados() {
-        return ResponseEntity.ok(
-            projetoRepository.findByFoiProcessadoFalseOrderByDataCriacaoDesc()
-        );
+    public ResponseEntity<List<Projeto>> projetosNaoProcessados(
+            @RequestParam(defaultValue = LIMITE_PADRAO) int limite) {
+        return ResponseEntity.ok(projetoRepository.listarRecentesNaoProcessados(pagina(limite)));
+    }
+
+    private Pageable pagina(int limite) {
+        return PageRequest.of(0, Math.max(1, Math.min(limite, LIMITE_MAXIMO)));
     }
 
     @PostMapping("/{id}/ignorar")

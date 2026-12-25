@@ -1,6 +1,15 @@
 # Operacao Local
 
-Este projeto assume operacao local. A seguranca principal nao e autenticacao de rede; e controle explicito de modo, escrita real e revisao humana quando o modo exigir.
+Este projeto assume operacao local, com controle explicito de modo, escrita real e revisao humana quando o modo exigir.
+
+## Acesso ao painel e a API
+
+Toda rota `/api/**` so responde a dois tipos de pedido; os demais recebem 403:
+
+- pedido feito na propria maquina (`localhost`), sem passar por proxy e sem vir de outro site aberto no navegador;
+- pedido com o token de `CONTROLE_API_TOKEN`, no cabecalho `X-Control-Token` (ou `Authorization: Bearer`).
+
+Pelo Docker o navegador nunca conta como a propria maquina, mesmo no mesmo computador. Defina `CONTROLE_API_TOKEN` no deploy; o painel pede o valor uma vez e o guarda naquele navegador. A pagina `/dashboard` abre sem token porque nao carrega dados.
 
 ## Modos
 

@@ -14,6 +14,7 @@ import com.freelasatende.service.impl.FreelancerLoginDriverless;
 import com.freelasatende.service.interfaceServico.AutenticacaoService;
 import com.freelasatende.service.interfaceServico.GerenciadorConexoesService;
 import com.freelasatende.service.interfaceServico.TelegramService;
+import com.freelasatende.util.RedatorSegredos;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.ResponseEntity;
@@ -66,7 +67,7 @@ public class StatusController {
             );
             return ResponseEntity.ok(Map.of("mensagem", "Mensagem de teste enviada"));
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("erro", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("erro", RedatorSegredos.mensagemSegura(e)));
         }
     }
 
@@ -80,7 +81,7 @@ public class StatusController {
                 "sessaoValida", valida
             ));
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("erro", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("erro", RedatorSegredos.mensagemSegura(e)));
         }
     }
 
@@ -152,7 +153,7 @@ public class StatusController {
                 "sessaoValida", valida
             ));
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("erro", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("erro", RedatorSegredos.mensagemSegura(e)));
         }
     }
 

@@ -1,6 +1,8 @@
 package com.freelasatende.config;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -125,5 +127,50 @@ class ControleApiAuthInterceptorTest {
 
         assertEquals(false, permitido);
         assertEquals(403, response.getStatus());
+    }
+
+    /** Um site malicioso aberto no navegador do operador chega a API pelo proprio loopback. */
+    @ParameterizedTest(name = "{0}: {1}")
+    @CsvSource({
+        "Origin, https://site-malicioso.example",
+        "Origin, null",
+        "Origin, http://localhost.site-malicioso.example",
+        "Sec-Fetch-Site, cross-site",
+        "Host, rebinding.example:8080"
+    })
+    void deveBloquearOutroSiteMesmoChegandoPeloLoopback(String cabecalho, String valor) throws Exception {
+        ControleApiAuthInterceptor interceptor = new ControleApiAuthInterceptor("segredo");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/controle/acoes/12/aprovar");
+        request.setRemoteAddr("127.0.0.1");
+        request.addHeader(cabecalho, valor);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertEquals(false, interceptor.preHandle(request, response, new Object()));
+        assertEquals(403, response.getStatus());
+    }
+
+    @Test
+    void devePermitirOutraOrigemQuandoOTokenEValido() throws Exception {
+        ControleApiAuthInterceptor interceptor = new ControleApiAuthInterceptor("segredo");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/controle/acoes/12/aprovar");
+        request.setRemoteAddr("127.0.0.1");
+        request.addHeader("Origin", "https://painel.example");
+        request.addHeader("Host", "painel.example");
+        request.addHeader("X-Control-Token", "segredo");
+
+        assertTrue(interceptor.preHandle(request, new MockHttpServletResponse(), new Object()));
+    }
+
+    @ParameterizedTest(name = "painel aberto em {0}")
+    @CsvSource({"localhost:8080", "127.0.0.1:18080", "[::1]:8080", "LOCALHOST"})
+    void devePermitirOProprioPainelLocalSemToken(String host) throws Exception {
+        ControleApiAuthInterceptor interceptor = new ControleApiAuthInterceptor("segredo");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/controle/acoes/12/aprovar");
+        request.setRemoteAddr("127.0.0.1");
+        request.addHeader("Host", host);
+        request.addHeader("Origin", "http://" + host);
+        request.addHeader("Sec-Fetch-Site", "same-origin");
+
+        assertTrue(interceptor.preHandle(request, new MockHttpServletResponse(), new Object()));
     }
 }

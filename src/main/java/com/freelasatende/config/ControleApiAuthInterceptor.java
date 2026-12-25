@@ -6,8 +6,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Locale;
 import java.util.Set;
 
 @Component
@@ -34,7 +36,7 @@ public class ControleApiAuthInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        if (isLocalRequest(request) || tokenValido(request)) {
+        if (tokenValido(request) || (isLocalRequest(request) && !vemDeOutroSite(request))) {
             return true;
         }
 
@@ -82,6 +84,35 @@ public class ControleApiAuthInterceptor implements HandlerInterceptor {
         }
         return !revelaOrigemRemota(request.getHeader("X-Forwarded-For"))
             && !revelaOrigemRemota(request.getHeader("X-Real-IP"));
+    }
+
+    /**
+     * Um site aberto no navegador do operador tambem chega pelo loopback, entao a
+     * origem local sozinha so vale para o proprio painel e para ferramentas como o
+     * curl, que nao enviam estes cabecalhos. A conferencia do Host cobre o DNS
+     * rebinding, em que o dominio do atacante passa a resolver para 127.0.0.1.
+     */
+    private boolean vemDeOutroSite(HttpServletRequest request) {
+        String fetchSite = request.getHeader("Sec-Fetch-Site");
+        if (fetchSite != null && "cross-site".equalsIgnoreCase(fetchSite.trim())) {
+            return true;
+        }
+        String origin = request.getHeader("Origin");
+        if (origin != null && !origin.isBlank() && !hostLocal(origin.trim())) {
+            return true;
+        }
+        String host = request.getHeader("Host");
+        return host != null && !host.isBlank() && !hostLocal("http://" + host.trim());
+    }
+
+    private boolean hostLocal(String url) {
+        try {
+            String host = URI.create(url).getHost();
+            return host != null
+                && LOCAL_HOSTS.contains(host.replace("[", "").replace("]", "").toLowerCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     private boolean revelaOrigemRemota(String cabecalho) {

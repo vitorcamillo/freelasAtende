@@ -7,7 +7,8 @@ import java.util.regex.Pattern;
  * Redator unico de segredos para textos que chegam ao painel operacional
  * (GET /api/dashboard/logs, stream SSE /logs/stream e /errors/recent).
  * Mascara pares chave=valor de token/senha/password/cookie/apiKey,
- * "Authorization: Bearer ..." e chaves estilo sk-..., trocando o valor por ***.
+ * "Authorization: Bearer ...", chaves estilo sk-... e o token de bot do Telegram,
+ * trocando o valor por ***.
  *
  * <p>Os pares chave=valor sao reconhecidos por uma varredura linear (cada caractere
  * visto no maximo duas vezes), sem regex com retrocesso: as versoes por regex
@@ -32,7 +33,19 @@ public final class RedatorSegredos {
     /** Chaves de API estilo OpenAI/compativeis em texto livre. */
     private static final Pattern CHAVE_SK = Pattern.compile("sk-[A-Za-z0-9_-]{8,}");
 
+    /** Token de bot do Telegram ("123456789:AA..."), que a API obriga a ir dentro da URL. */
+    private static final Pattern TOKEN_TELEGRAM = Pattern.compile("\\d{6,12}:[A-Za-z0-9_-]{30,}+");
+
     private RedatorSegredos() {
+    }
+
+    /** Texto de uma falha que pode sair em resposta HTTP, card ou log: nunca nulo e sem segredo. */
+    public static String mensagemSegura(Throwable falha) {
+        if (falha == null) {
+            return "erro sem detalhe";
+        }
+        String mensagem = falha.getMessage();
+        return mensagem == null || mensagem.isBlank() ? falha.getClass().getSimpleName() : mascarar(mensagem);
     }
 
     public static String mascarar(String texto) {
@@ -45,6 +58,9 @@ public final class RedatorSegredos {
         }
         if (resultado.indexOf('b') >= 0 || resultado.indexOf('B') >= 0) {
             resultado = BEARER.matcher(resultado).replaceAll("$1" + MASCARA);
+        }
+        if (resultado.indexOf(':') >= 0) {
+            resultado = TOKEN_TELEGRAM.matcher(resultado).replaceAll(MASCARA);
         }
         return resultado.contains("sk-") ? CHAVE_SK.matcher(resultado).replaceAll(MASCARA) : resultado;
     }

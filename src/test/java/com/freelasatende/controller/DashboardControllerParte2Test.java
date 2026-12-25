@@ -242,6 +242,18 @@ class DashboardControllerParte2Test {
     }
 
     @Test
+    @DisplayName("uma interacao sem tipo nao derruba a lista de logs")
+    void interacaoSemTipoNaoDerrubaALista() throws Exception {
+        when(historicoService.buscarUltimas(50)).thenReturn(List.of(
+            interacao(null, "Projeto antigo", "linha sem tipo", LocalDateTime.now())));
+
+        mockMvc.perform(get("/api/dashboard/logs"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].tipo").value("INFO"))
+            .andExpect(jsonPath("$[0].mensagem", containsString("SEM_TIPO | Projeto: Projeto antigo")));
+    }
+
+    @Test
     @DisplayName("logs sem dados devolvem lista vazia sem erro")
     void logsSemDadosDevolvemListaVazia() throws Exception {
         mockMvc.perform(get("/api/dashboard/logs"))

@@ -28,7 +28,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(controleApiAuthInterceptor)
-            .addPathPatterns("/api/controle/**", "/api/modos/**", "/api/ml-lab/**");
+        // Toda a API: conversas, cookies de sessao, logs e login tambem sao operacao
+        // sensivel. So a casca HTML de /dashboard fica fora, porque nao carrega dados.
+        registry.addInterceptor(controleApiAuthInterceptor).addPathPatterns("/api/**");
     }
 }

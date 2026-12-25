@@ -6,9 +6,16 @@ import com.freelasatende.service.impl.SystemHealthTracker;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -31,6 +38,28 @@ class GlobalExceptionHandlerTest {
         assertNotNull(response.getBody());
         assertEquals("NOT_FOUND", response.getBody().getCode());
         assertNull(response.getBody().getErrorId());
+        assertEquals(0, healthTracker.getTotalErrosHoje());
+    }
+
+    @Test
+    void requisicaoQueARotaNaoAceitaDevolveErroDoClienteSemContarFalha() {
+        SystemHealthTracker healthTracker = new SystemHealthTracker();
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(healthTracker);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/auth/login");
+
+        ResponseEntity<ErrorResponse> metodo = handler.handleRequisicaoNaoSuportada(
+            new HttpRequestMethodNotSupportedException("GET", List.of("POST")), request);
+        ResponseEntity<ErrorResponse> tipo = handler.handleRequisicaoNaoSuportada(
+            new HttpMediaTypeNotSupportedException(MediaType.TEXT_PLAIN, List.of(MediaType.APPLICATION_JSON)), request);
+        ResponseEntity<ErrorResponse> parametro = handler.handleRequisicaoNaoSuportada(
+            new MissingServletRequestParameterException("modo", "ModoSistema"), request);
+
+        assertEquals(HttpStatus.METHOD_NOT_ALLOWED, metodo.getStatusCode());
+        assertEquals(Set.of(HttpMethod.POST), metodo.getHeaders().getAllow());
+        assertEquals(HttpStatus.UNSUPPORTED_MEDIA_TYPE, tipo.getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, parametro.getStatusCode());
+        assertEquals("REQUISICAO_NAO_SUPORTADA", parametro.getBody().getCode());
+        assertNull(parametro.getBody().getErrorId());
         assertEquals(0, healthTracker.getTotalErrosHoje());
     }
 

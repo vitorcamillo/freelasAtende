@@ -21,7 +21,6 @@ import com.freelasatende.service.interfaceServico.HistoricoService;
 import com.freelasatende.service.interfaceServico.MlLabService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -65,25 +64,20 @@ import static org.mockito.Mockito.when;
  * quando a requisicao vem de um cliente REMOTO (203.0.113.10), sem token
  * X-Control-Token/Authorization e sem cabecalhos X-Forwarded-For/X-Real-IP.
  *
- * Regra do sistema (app de um unico operador): toda rota /api/** e a pagina /dashboard
- * devem exigir origem local real ou token — ou seja, devolver 401/403 para cliente remoto.
- * Hoje o ControleApiAuthInterceptor (registrado em config/WebMvcConfig.addInterceptors)
- * so protege /api/controle/**, /api/modos/** e /api/ml-lab/**.
+ * Regra do sistema (app de um unico operador): toda rota /api/** exige origem local real
+ * ou token (ControleApiAuthInterceptor, registrado em config/WebMvcConfig). So a casca
+ * HTML de /dashboard abre sem token: ela nao carrega dados, e a navegacao do browser nao
+ * teria como enviar o cabecalho; os dados vem das rotas /api/**, que exigem o token.
  *
  * Testes:
- * - nenhumaRotaAbertaNovaAlemDasConhecidas (ATIVO): quebra se surgir rota aberta fora de
- *   ROTAS_ABERTAS_ACHADO (comando: mvn -Dtest='RotasApiVarreduraTest' test).
- * - todaRotaApiExigeOrigemLocalOuToken (@Disabled ACHADO-FA-SEC-ROTAS-01-1): descreve o
- *   comportamento correto desejado — TODAS as rotas devolvem 401/403 para cliente remoto.
- * - rotasDosPrefixosProtegidosDevolvem403ParaClienteRemoto (ATIVO): sanidade da protecao
- *   atual; quebra se a protecao dos 3 prefixos existentes deixar de funcionar.
- * - streamSseDeLogsAbreAssincronoERegistraUmEmitter (ATIVO): cobre a rota
- *   SSE a parte — abre o stream com remoteAddr remoto (rota aberta = ACHADO-FA-SEC-ROTAS-01-1
- *   ja documentado), confere asyncStarted e 1 emitter novo e, no finally, limpa o mapa
- *   estatico EMITTERS (o MockMvc nao dispara o onCompletion; a remocao nao e provada aqui). A rota
- *   /api/dashboard/logs/stream fica FORA do laco HTTP da varredura: com o emitter SSE
- *   aberto o resultado assincrono nunca e setado e asyncDispatch/getAsyncResult travam
- *   a JVM (rodada 2 da fatia FA-REV-01).
+ * - nenhumaRotaAbertaAlemDaCascaDoPainel: quebra se surgir rota aberta fora de
+ *   ROTAS_ABERTAS_PERMITIDAS (comando: mvn -Dtest='RotasApiVarreduraTest' test).
+ * - todaRotaApiDevolve403ParaClienteRemoto: toda rota /api/** devolve exatamente 403.
+ * - streamSseDeLogsAbreAssincronoERegistraUmEmitter e streamSseDeLogsRecusaClienteRemoto:
+ *   cobrem a rota SSE a parte. A rota /api/dashboard/logs/stream fica FORA do laco HTTP:
+ *   com o emitter SSE aberto o resultado assincrono nunca e setado e
+ *   asyncDispatch/getAsyncResult travam a JVM (rodada 2 da fatia FA-REV-01). O MockMvc
+ *   nao dispara o onCompletion do container; a remocao do emitter nao e provada aqui.
  *
  * Seguranca do proprio teste: TODOS os servicos/clients injetados nos 7 controllers sao
  * @MockBean — nenhuma chamada real (login em marketplace, gravacao de cookies, Telegram,
@@ -103,66 +97,12 @@ class RotasApiVarreduraTest {
 
     /**
      * Rota SSE de logs: NAO entra no laco HTTP da varredura (emitter SSE aberto nunca
-     * termina e asyncDispatch/getAsyncResult travam a JVM); tem teste dedicado e segue
-     * listada em ROTAS_ABERTAS_ACHADO.
+     * termina e asyncDispatch/getAsyncResult travam a JVM); tem testes dedicados.
      */
     private static final String ROTA_SSE_LOGS = "GET /api/dashboard/logs/stream";
 
-    /**
-     * Prefixos protegidos hoje por ControleApiAuthInterceptor
-     * (config/WebMvcConfig.addInterceptors: /api/controle/**, /api/modos/**, /api/ml-lab/**).
-     */
-    private static final List<String> PREFIXOS_PROTEGIDOS_HOJE =
-        List.of("/api/controle", "/api/modos", "/api/ml-lab");
-
-    /**
-     * Rotas que HOJE respondem diferente de 401/403 para cliente remoto — formato
-     * "METODO padrao" (padrao exatamente como registrado no RequestMappingHandlerMapping).
-     * Cada entrada deveria exigir origem local ou token (ACHADO-FA-SEC-ROTAS-01-1);
-     * enquanto a correcao nao sai, uma rota aberta NOVA quebrar
-     * nenhumaRotaAbertaNovaAlemDasConhecidas em vez de passar silenciosamente.
-     */
-    private static final Set<String> ROTAS_ABERTAS_ACHADO = Set.of(
-        // StatusController — diagnostico e disparo de login sem protecao
-        "GET /api/status",                              // expoe status de login/conexoes do operador
-        "POST /api/telegram/test",                      // envia mensagem real no Telegram
-        "POST /api/auth/login",                         // renova sessao do marketplace
-        "POST /api/auth/login-assistido",               // dispara login de navegador (driverless)
-        "POST /api/auth/upwork/login-assistido",        // dispara login Upwork driverless
-        "POST /api/auth/freelancer/login-assistido",    // dispara login Freelancer driverless
-        "POST /api/auth/cookies",                       // grava cookies de sessao enviados no corpo
-        "GET /api/auth/session",                        // dispara auto-login se sessao invalida
-        "GET /api/conexoes",                            // expoe status de conexoes
-        "GET /api/debug/telegram",                      // expoe configuracao do bot (tamanhos dos valores)
-        "GET /api/acoes-pendentes",                     // le dados operacionais pendentes
-        "GET /api/acoes-pendentes/count",               // le contagem de pendencias
-        "GET /api/mensagens-cliente-registro",          // le registro de mensagens a clientes
-        // DashboardController — pagina e dados em tempo real sem protecao
-        "GET /dashboard",                               // pagina do painel operacional
-        "GET /api/dashboard/stats",                     // estatisticas do sistema
-        "GET /api/dashboard/projetos",                  // projetos recentes
-        "GET /api/dashboard/aprovados",                 // projetos aprovados
-        "GET /api/dashboard/recusados",                 // projetos recusados
-        "GET /api/dashboard/conversas",                 // inbox de todos os marketplaces
-        "GET /api/dashboard/conversas/{id}/mensagens",  // mensagens de uma conversa
-        "GET /api/dashboard/logs/stream",               // stream SSE de logs
-        "GET /api/dashboard/logs",                      // logs recentes
-        "GET /api/dashboard/resumo",                    // resumo para widgets
-        "GET /api/dashboard/ia/memoria",                // diagnostico da memoria da IA
-        "POST /api/dashboard/ia/memoria/regras",        // grava regras consolidadas da IA
-        "GET /api/dashboard/health",                    // saude de cada subsistema
-        "GET /api/dashboard/ops",                       // resumo operacional (travas e fila)
-        "GET /api/dashboard/errors/recent",             // erros recentes
-        // ProjetoController — leitura e mutacao de projetos sem protecao
-        "GET /api/projetos",                            // lista todos os projetos
-        "GET /api/projetos/{id}",                       // detalhe de projeto
-        "GET /api/projetos/nao-processados",            // projetos nao processados
-        "POST /api/projetos/{id}/ignorar",              // marca projeto como IGNORADO
-        // AprendizadoController — memoria de aprendizado sem protecao
-        "GET /api/aprendizados",                        // historico de aprendizados
-        "GET /api/aprendizados/regras",                 // regras aprendidas
-        "POST /api/aprendizados"                        // registra decisao/aprendizado
-    );
+    /** Unica rota que responde a cliente remoto sem token: HTML sem nenhum dado operacional. */
+    private static final Set<String> ROTAS_ABERTAS_PERMITIDAS = Set.of("GET /dashboard");
 
     @Autowired
     private MockMvc mockMvc;
@@ -256,42 +196,29 @@ class RotasApiVarreduraTest {
     }
 
     @Test
-    @DisplayName("Nenhuma rota /api/** ou /dashboard abre para cliente remoto alem das conhecidas em ROTAS_ABERTAS_ACHADO")
-    void nenhumaRotaAbertaNovaAlemDasConhecidas() {
+    @DisplayName("Nenhuma rota /api/** abre para cliente remoto; so a casca HTML de /dashboard")
+    void nenhumaRotaAbertaAlemDaCascaDoPainel() {
         List<RotaVarredura> rotas = rotasAlvoDaVarredura();
-        assertTrue(rotas.size() >= 30,
-            () -> "A varredura deveria encontrar dezenas de rotas /api/** e /dashboard registradas, encontrou: " + rotas);
+        assertTrue(rotas.size() >= 60,
+            () -> "A varredura deveria encontrar todas as rotas /api/** e /dashboard, encontrou: " + rotas);
 
-        List<String> novas = rotasAbertas(rotas).entrySet().stream()
-            .filter(entrada -> !ROTAS_ABERTAS_ACHADO.contains(entrada.getKey().toString()))
-            .map(entrada -> entrada.getKey() + " -> " + entrada.getValue() + " (esperado 401/403)")
-            .toList();
+        Set<String> abertas = new LinkedHashSet<>();
+        rotasAbertas(rotas).forEach((rota, status) -> abertas.add(rota.toString()));
 
-        assertTrue(novas.isEmpty(), () ->
-            "NOVAS rotas acessiveis por cliente remoto (203.0.113.10, sem token, sem X-Forwarded-For) "
-            + "fora de ROTAS_ABERTAS_ACHADO — proteja no ControleApiAuthInterceptor ou justifique na constante:\n  "
-            + String.join("\n  ", novas));
-
-        List<String> obsoletas = ROTAS_ABERTAS_ACHADO.stream()
-            .filter(conhecida -> rotas.stream().noneMatch(rota -> rota.toString().equals(conhecida)))
-            .toList();
-
-        assertTrue(obsoletas.isEmpty(), () ->
-            "ROTAS_ABERTAS_ACHADO cita rotas que nao existem mais no RequestMappingHandlerMapping "
-            + "(remover da constante):\n  " + String.join("\n  ", obsoletas));
+        assertEquals(ROTAS_ABERTAS_PERMITIDAS, abertas, () ->
+            "Rotas acessiveis por cliente remoto (203.0.113.10, sem token, sem X-Forwarded-For): "
+            + "proteja no ControleApiAuthInterceptor ou justifique em ROTAS_ABERTAS_PERMITIDAS");
     }
 
     @Test
-    @Disabled("ACHADO-FA-SEC-ROTAS-01-1: rotas /api sem protecao: ver ROTAS_ABERTAS_ACHADO")
-    @DisplayName("Toda rota /api/** e /dashboard devolve 401/403 para cliente remoto (comportamento correto desejado)")
-    void todaRotaApiExigeOrigemLocalOuToken() {
-        List<RotaVarredura> rotas = rotasAlvoDaVarredura();
-
-        List<String> violacoes = rotas.stream()
-            .filter(rota -> !rota.toString().equals(ROTA_SSE_LOGS)) // SSE: teste dedicado (laco travaria a JVM)
+    @DisplayName("Toda rota /api/** devolve 403 para cliente remoto sem token")
+    void todaRotaApiDevolve403ParaClienteRemoto() {
+        List<String> violacoes = rotasAlvoDaVarredura().stream()
+            .filter(rota -> rota.padrao().startsWith("/api/"))
+            .filter(rota -> !rota.toString().equals(ROTA_SSE_LOGS)) // SSE: testes dedicados
             .map(rota -> Map.entry(rota, statusComoClienteRemoto(rota)))
-            .filter(entrada -> entrada.getValue() != 401 && entrada.getValue() != 403)
-            .map(entrada -> entrada.getKey() + " -> " + entrada.getValue() + " (esperado 401/403)")
+            .filter(entrada -> entrada.getValue() != 403)
+            .map(entrada -> entrada.getKey() + " -> " + entrada.getValue() + " (esperado 403)")
             .toList();
 
         assertTrue(violacoes.isEmpty(), () ->
@@ -300,25 +227,22 @@ class RotasApiVarreduraTest {
     }
 
     @Test
-    @DisplayName("Rotas atuais dos prefixos protegidos (/api/controle, /api/modos, /api/ml-lab) devolvem 403 para cliente remoto")
-    void rotasDosPrefixosProtegidosDevolvem403ParaClienteRemoto() {
-        List<RotaVarredura> protegidas = rotasAlvoDaVarredura().stream()
-            .filter(rota -> PREFIXOS_PROTEGIDOS_HOJE.stream().anyMatch(rota.padrao()::startsWith))
-            .toList();
+    @DisplayName("Stream SSE de logs recusa cliente remoto sem abrir requisicao assincrona")
+    void streamSseDeLogsRecusaClienteRemoto() throws Exception {
+        int emittersAntes = emittersRegistrados().size();
 
-        assertTrue(protegidas.size() >= 30,
-            () -> "A varredura deveria encontrar as rotas dos 3 prefixos protegidos, encontrou: " + protegidas);
+        MvcResult resultado = mockMvc.perform(MockMvcRequestBuilders
+                .get("/api/dashboard/logs/stream")
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .with(request -> {
+                    request.setRemoteAddr(IP_REMOTO);
+                    return request;
+                }))
+            .andReturn();
 
-        List<String> falhas = protegidas.stream()
-            .map(rota -> Map.entry(rota, statusComoClienteRemoto(rota)))
-            .filter(entrada -> entrada.getValue() != 403)
-            .map(entrada -> entrada.getKey() + " -> " + entrada.getValue()
-                + " (esperado 403 do ControleApiAuthInterceptor)")
-            .toList();
-
-        assertTrue(falhas.isEmpty(), () ->
-            "Rotas de prefixos que deveriam estar protegidos responderam diferente de 403 "
-                + "para cliente remoto:\n  " + String.join("\n  ", falhas));
+        assertEquals(403, resultado.getResponse().getStatus());
+        assertEquals(false, resultado.getRequest().isAsyncStarted());
+        assertEquals(emittersAntes, emittersRegistrados().size());
     }
 
     @Test
@@ -330,15 +254,9 @@ class RotasApiVarreduraTest {
         try {
             MvcResult resultado = mockMvc.perform(MockMvcRequestBuilders
                     .get("/api/dashboard/logs/stream")
-                    .accept(MediaType.TEXT_EVENT_STREAM)
-                    .with(request -> {
-                        request.setRemoteAddr(IP_REMOTO);
-                        return request;
-                    }))
+                    .accept(MediaType.TEXT_EVENT_STREAM))
                 .andReturn();
 
-            // Rota acessivel a cliente remoto = ACHADO-FA-SEC-ROTAS-01-1, ja documentado
-            // em ROTAS_ABERTAS_ACHADO; aqui so interessa o ciclo de vida do emitter.
             assertTrue(resultado.getRequest().isAsyncStarted(),
                 "GET /api/dashboard/logs/stream deve abrir requisicao assincrona (SSE)");
             assertEquals(emittersAntes.size() + 1, emittersRegistrados().size(),
@@ -468,8 +386,8 @@ class RotasApiVarreduraTest {
         for (RotaVarredura rota : rotas) {
             if (rota.toString().equals(ROTA_SSE_LOGS)) {
                 // Fora do laco: emitter SSE aberto nunca termina e asyncDispatch/getAsyncResult
-                // travam a JVM; a rota segue listada em ROTAS_ABERTAS_ACHADO e tem teste dedicado
-                // (streamSseDeLogsAbreAssincronoERegistraUmEmitter).
+                // travam a JVM; a recusa a cliente remoto tem teste dedicado
+                // (streamSseDeLogsRecusaClienteRemoto).
                 continue;
             }
             int status = statusComoClienteRemoto(rota);

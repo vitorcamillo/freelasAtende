@@ -11,6 +11,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -98,6 +101,29 @@ public class GlobalExceptionHandler {
             .build();
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
+
+    /**
+     * Metodo, tipo de conteudo ou parametro obrigatorio que a rota nao aceita: erro do
+     * CLIENTE, com o status do proprio Spring (405 com Allow, 415, 400). Sem isto caia no
+     * tratador generico, virava 500 e contava como falha do sistema.
+     */
+    @ExceptionHandler({HttpRequestMethodNotSupportedException.class, HttpMediaTypeNotSupportedException.class,
+        MissingServletRequestParameterException.class})
+    public ResponseEntity<ErrorResponse> handleRequisicaoNaoSuportada(
+            Exception ex, HttpServletRequest request) {
+        log.debug("Requisicao nao suportada em {}: {}", request.getRequestURI(), ex.getMessage());
+        org.springframework.web.ErrorResponse detalhe = (org.springframework.web.ErrorResponse) ex;
+
+        ErrorResponse response = ErrorResponse.builder()
+            .errorId(null)
+            .code("REQUISICAO_NAO_SUPORTADA")
+            .message("Requisição não suportada por esta rota")
+            .timestamp(LocalDateTime.now())
+            .path(request.getRequestURI())
+            .build();
+
+        return ResponseEntity.status(detalhe.getStatusCode()).headers(detalhe.getHeaders()).body(response);
     }
 
     @ExceptionHandler(FreelasException.class)

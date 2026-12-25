@@ -29,6 +29,7 @@ import com.freelasatende.service.interfaceServico.ControleOperacionalService;
 import com.freelasatende.service.interfaceServico.GerenciadorConexoesService;
 import com.freelasatende.service.interfaceServico.ModoEnsinamentoPolicyService;
 import com.freelasatende.service.interfaceServico.QualidadeRascunhoService;
+import com.freelasatende.util.RedatorSegredos;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -484,14 +485,13 @@ public class ControleOperacionalServiceImpl implements ControleOperacionalServic
         try {
             resumo.put("memoriaIa", avaliadorIaService.obterDiagnosticoMemoriaIa());
         } catch (Exception e) {
-            resumo.put("memoriaIa", Map.of("erro", e.getMessage()));
+            resumo.put("memoriaIa", Map.of("erro", RedatorSegredos.mensagemSegura(e)));
         }
         try {
             resumo.put("operacional", aprendizadoService.obterResumoOperacional());
         } catch (Exception e) {
-            resumo.put("operacional", Map.of("erro", e.getMessage()));
+            resumo.put("operacional", Map.of("erro", RedatorSegredos.mensagemSegura(e)));
         }
         return resumo;
     }
-
 }

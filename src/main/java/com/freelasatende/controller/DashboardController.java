@@ -270,7 +270,7 @@ public class DashboardController {
             avaliadorIaService.salvarRegrasConsolidadas(novasRegras);
             return ResponseEntity.ok(Map.of("status", "ok", "mensagem", "Regras salvas com sucesso!"));
         } catch (Exception e) {
-            return ResponseEntity.status(500).body(Map.of("status", "erro", "mensagem", e.getMessage()));
+            return ResponseEntity.status(500).body(Map.of("status", "erro", "mensagem", RedatorSegredos.mensagemSegura(e)));
         }
     }
 
@@ -338,19 +338,19 @@ public class DashboardController {
     }
 
     private DashboardLogEntry mapearInteracaoParaLog(Interacao interacao) {
-        String tipo = classificarTipo(interacao != null ? interacao.getTipo().name() : null);
-        String mensagem = interacao != null
-            ? RedatorSegredos.mascarar(String.format(
-                "%s | Projeto: %s | %s",
-                interacao.getTipo().name(),
-                interacao.getProjetoTitulo() != null ? interacao.getProjetoTitulo() : "N/A",
-                interacao.getConteudo() != null ? interacao.getConteudo() : ""
-            ))
-            : "";
-        LocalDateTime data = interacao != null && interacao.getData() != null
-            ? interacao.getData()
-            : LocalDateTime.now();
-        return new DashboardLogEntry(data, tipo, mensagem);
+        if (interacao == null) {
+            return new DashboardLogEntry(LocalDateTime.now(), "INFO", "");
+        }
+        // Linha antiga pode estar sem tipo: uma so nao pode derrubar a lista inteira de logs.
+        String tipo = interacao.getTipo() != null ? interacao.getTipo().name() : "SEM_TIPO";
+        String mensagem = RedatorSegredos.mascarar(String.format(
+            "%s | Projeto: %s | %s",
+            tipo,
+            interacao.getProjetoTitulo() != null ? interacao.getProjetoTitulo() : "N/A",
+            interacao.getConteudo() != null ? interacao.getConteudo() : ""
+        ));
+        LocalDateTime data = interacao.getData() != null ? interacao.getData() : LocalDateTime.now();
+        return new DashboardLogEntry(data, classificarTipo(tipo), mensagem);
     }
 
     private Map<String, String> mapearLogParaPayload(DashboardLogEntry entry) {

@@ -200,6 +200,28 @@ class RedatorSegredosTest {
     }
 
     @Test
+    @DisplayName("Token de bot do Telegram dentro da URL e mascarado; horario e porta nao")
+    void tokenDoTelegramNaUrlEMascarado() {
+        String token = "123456789:AAFicticioFicticioFicticioFicticio01";
+        String resultado = RedatorSegredos.mascarar(
+            "Illegal character in path: https://api.telegram.org/bot" + token + "/sendMessage as 12:30:45 na porta localhost:8080");
+
+        assertFalse(resultado.contains("AAFicticio"), () -> "Token vazou: " + resultado);
+        assertTrue(resultado.contains("/bot***/sendMessage"), () -> "URL desalinhada: " + resultado);
+        assertTrue(resultado.contains("12:30:45 na porta localhost:8080"), () -> "Texto comum sumiu: " + resultado);
+    }
+
+    @Test
+    @DisplayName("Mensagem segura nunca e nula e sai mascarada")
+    void mensagemSeguraNuncaENulaESaiMascarada() {
+        assertEquals("erro sem detalhe", RedatorSegredos.mensagemSegura(null));
+        assertEquals("NullPointerException", RedatorSegredos.mensagemSegura(new NullPointerException()));
+        assertEquals("IllegalStateException", RedatorSegredos.mensagemSegura(new IllegalStateException(" ")));
+        assertEquals("falhou com token=***",
+            RedatorSegredos.mensagemSegura(new IllegalStateException("falhou com token=segredo-de-teste")));
+    }
+
+    @Test
     @DisplayName("JSON compacto com valor sem aspas nao corta a mascara da senha seguinte")
     void jsonCompactoComValorSemAspasNaoExpoeSenhaSeguinte() {
         String resultado = RedatorSegredos.mascarar(

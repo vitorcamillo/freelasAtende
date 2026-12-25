@@ -30,6 +30,8 @@ curl -sS -X POST "http://localhost:8080/api/auth/cookies" \
   -d '{"JSESSIONID":"...","sgcn":"...","cf_clearance":"..."}'
 ```
 
+Fora da própria máquina (ou com o sistema no Docker), acrescente `-H "X-Control-Token: <CONTROLE_API_TOKEN>"` a cada chamada.
+
 5) Verifique se a sessão ficou válida:
 
 ```bash

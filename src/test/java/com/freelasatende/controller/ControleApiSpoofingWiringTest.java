@@ -15,7 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Prova o bypass por cabecalho forjado no wiring real: interceptor registrado
- * em /api/controle/** via WebMvcConfig + ControleController.
+ * em /api/** via WebMvcConfig + ControleController.
  * O servico de controle e mockado para verificar que ele NUNCA e acionado
  * por uma requisicao remota que deveria ser bloqueada.
  */

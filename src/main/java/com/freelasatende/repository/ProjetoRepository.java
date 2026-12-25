@@ -99,9 +99,15 @@ public interface ProjetoRepository extends JpaRepository<Projeto, Long> {
         @Param("agora") LocalDateTime agora
     );
 
-    List<Projeto> findByStatus(StatusProjeto status);
+    /** Listagens da API: mais recentes primeiro e sempre com limite, porque a tabela so cresce. */
+    @Query("select p from Projeto p order by p.dataCriacao desc nulls last, p.id desc")
+    List<Projeto> listarRecentes(Pageable pageable);
 
-    List<Projeto> findByFoiProcessadoFalseOrderByDataCriacaoDesc();
+    @Query("select p from Projeto p where p.status = :status order by p.dataCriacao desc nulls last, p.id desc")
+    List<Projeto> listarRecentesPorStatus(@Param("status") StatusProjeto status, Pageable pageable);
+
+    @Query("select p from Projeto p where p.foiProcessado = false order by p.dataCriacao desc nulls last, p.id desc")
+    List<Projeto> listarRecentesNaoProcessados(Pageable pageable);
 
     List<Projeto> findByClienteId(Long clienteId);
 

@@ -29,6 +29,9 @@ services:
       FREELAS_DRIVERLESS_ENABLED: ${FREELAS_DRIVERLESS_ENABLED:-false}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      # Exigido em toda rota /api/** fora do proprio container: sem ele o painel abre,
+      # mas nao le nem altera nada. Use um valor longo e aleatorio.
+      CONTROLE_API_TOKEN: ${CONTROLE_API_TOKEN:-}
       MODO_DEFAULT: ${MODO_DEFAULT:-LIVRE}
       AUTO_ATIVO_INICIAL: ${AUTO_ATIVO_INICIAL:-true}
       MARKETPLACES_ENABLED: ${MARKETPLACES_ENABLED:-99FREELAS,WORKANA}

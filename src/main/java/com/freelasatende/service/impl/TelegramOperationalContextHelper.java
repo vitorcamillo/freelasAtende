@@ -6,6 +6,7 @@ import com.freelasatende.scheduler.PollingScheduler;
 import com.freelasatende.service.interfaceServico.AvaliadorIaService;
 import com.freelasatende.service.interfaceServico.ControleOperacionalService;
 import com.freelasatende.service.interfaceServico.IaProvider;
+import com.freelasatende.util.RedatorSegredos;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Files;
@@ -122,7 +123,7 @@ final class TelegramOperationalContextHelper {
             return diagnostico != null ? diagnostico : Map.of();
         } catch (Exception e) {
             log.debug("Falha ao obter diagnostico de memoria IA: {}", e.getMessage());
-            return Map.of("saude", "INDISPONIVEL", "erro", e.getMessage());
+            return Map.of("saude", "INDISPONIVEL", "erro", RedatorSegredos.mensagemSegura(e));
         }
     }
 

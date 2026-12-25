@@ -56,7 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * /conversas, /conversas/{id}/mensagens e /errors/recent.
  *
  * A questao de autenticacao/origem local das rotas /api/dashboard e tratada pelo
- * ControleApiAuthInterceptor (cobrindo /api/** e /dashboard) e provada em
+ * ControleApiAuthInterceptor (toda /api/**; /dashboard e so a casca HTML) e provada em
  * RotasApiVarreduraTest; aqui o foco e o contrato de cada rota com os servicos
  * mockados. Streaming SSE, logs, resumo, memoria de IA, health e ops ficam em
  * DashboardControllerParte2Test.
