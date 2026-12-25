@@ -18,9 +18,8 @@ import org.springframework.stereotype.Service;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import com.freelasatende.util.RedatorSegredos;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -223,72 +222,36 @@ public class AprendizadoServiceImpl implements AprendizadoService {
         return normalizada.length() <= 240 ? normalizada : normalizada.substring(0, 240).trim();
     }
 
-    private synchronized void sincronizarMemoria(Aprendizado aprendizado) {
+    private void sincronizarMemoria(Aprendizado aprendizado) {
         if (aprendizado == null || aprendizado.getRegrasAprendidas() == null || aprendizado.getRegrasAprendidas().isBlank()) {
             return;
         }
         try {
-            Path arquivo = Path.of(arquivoMemoria);
-            Path parent = arquivo.getParent();
-            if (parent != null && !Files.exists(parent)) {
-                Files.createDirectories(parent);
+            synchronized (ArquivoMemoriaContexto.LOCK) {
+                Path arquivo = Path.of(arquivoMemoria);
+                ObjectNode root = ArquivoMemoriaContexto.lerOuCriar(arquivo, objectMapper);
+                root.put("data_atualizacao", LocalDateTime.now().toString());
+
+                ArrayNode regras = root.withArray("regras_ensinamento");
+                ObjectNode regra = regras.addObject();
+                regra.put("id_aprendizado", aprendizado.getId());
+                regra.put("projeto_id", aprendizado.getProjetoId());
+                regra.put("titulo", aprendizado.getTituloProjeto());
+                regra.put("tipo_acao", aprendizado.getTipoAcao() != null ? aprendizado.getTipoAcao().name() : "");
+                regra.put("motivo", aprendizado.getMotivoAprendizado() != null ? aprendizado.getMotivoAprendizado().name() : "");
+                regra.put("aprovado", Boolean.TRUE.equals(aprendizado.getFoiAprovado()));
+                regra.put("regra", aprendizado.getRegrasAprendidas());
+                regra.put("data", aprendizado.getData() != null ? aprendizado.getData().toString() : LocalDateTime.now().toString());
+
+                while (regras.size() > 80) {
+                    regras.remove(0);
+                }
+
+                root.put("regras_consolidadas", consolidarRegras(regras));
+                ArquivoMemoriaContexto.gravar(arquivo, objectMapper, root);
             }
-
-            ObjectNode root = carregarOuCriarMemoria(arquivo);
-            root.put("data_atualizacao", LocalDateTime.now().toString());
-
-            ArrayNode regras = root.withArray("regras_ensinamento");
-            ObjectNode regra = regras.addObject();
-            regra.put("id_aprendizado", aprendizado.getId());
-            regra.put("projeto_id", aprendizado.getProjetoId());
-            regra.put("titulo", aprendizado.getTituloProjeto());
-            regra.put("tipo_acao", aprendizado.getTipoAcao() != null ? aprendizado.getTipoAcao().name() : "");
-            regra.put("motivo", aprendizado.getMotivoAprendizado() != null ? aprendizado.getMotivoAprendizado().name() : "");
-            regra.put("aprovado", Boolean.TRUE.equals(aprendizado.getFoiAprovado()));
-            regra.put("regra", aprendizado.getRegrasAprendidas());
-            regra.put("data", aprendizado.getData() != null ? aprendizado.getData().toString() : LocalDateTime.now().toString());
-
-            while (regras.size() > 80) {
-                regras.remove(0);
-            }
-
-            root.put("regras_consolidadas", consolidarRegras(regras));
-            Files.writeString(arquivo, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(root));
         } catch (Exception e) {
-            log.warn("Nao foi possivel sincronizar aprendizado com memoria JSON: {}", e.getMessage());
-        }
-    }
-
-    private ObjectNode carregarOuCriarMemoria(Path arquivo) {
-        if (!Files.exists(arquivo)) {
-            ObjectNode root = objectMapper.createObjectNode();
-            root.put("versao", "1.0");
-            return root;
-        }
-        try {
-            JsonNode node = objectMapper.readTree(Files.readString(arquivo));
-            if (node instanceof ObjectNode objectNode) {
-                return objectNode;
-            }
-            throw new IllegalStateException("Memoria nao e objeto JSON");
-        } catch (Exception e) {
-            criarBackupMemoria(arquivo, e.getMessage());
-            ObjectNode root = objectMapper.createObjectNode();
-            root.put("versao", "1.0");
-            ArrayNode alertas = root.putArray("alertas_memoria");
-            alertas.add("Memoria anterior estava corrompida e foi preservada em backup.");
-            return root;
-        }
-    }
-
-    private void criarBackupMemoria(Path arquivo, String motivo) {
-        try {
-            String timestamp = DateTimeFormatter.ofPattern("yyyyMMddHHmmss").format(LocalDateTime.now());
-            Path backup = arquivo.resolveSibling(arquivo.getFileName() + ".corrompido-" + timestamp + ".bak");
-            Files.copy(arquivo, backup, StandardCopyOption.REPLACE_EXISTING);
-            log.warn("Backup da memoria corrompida criado em {}: {}", backup, motivo);
-        } catch (Exception backupError) {
-            log.warn("Falha ao criar backup da memoria corrompida: {}", backupError.getMessage());
+            log.warn("Nao foi possivel sincronizar aprendizado com memoria JSON: {}", RedatorSegredos.mensagemSegura(e));
         }
     }
 
@@ -327,7 +290,7 @@ public class AprendizadoServiceImpl implements AprendizadoService {
             if (!Files.exists(arquivo)) {
                 return List.of("Memoria JSON ainda nao existe.");
             }
-            JsonNode root = objectMapper.readTree(Files.readString(arquivo));
+            JsonNode root = ArquivoMemoriaContexto.ler(arquivo, objectMapper);
             JsonNode alertas = root.path("alertas_memoria");
             if (!alertas.isArray()) {
                 return List.of();
@@ -336,7 +299,7 @@ public class AprendizadoServiceImpl implements AprendizadoService {
             alertas.forEach(a -> resultado.add(a.asText()));
             return resultado;
         } catch (Exception e) {
-            return List.of("Memoria JSON indisponivel: " + e.getMessage());
+            return List.of("Memoria JSON indisponivel: " + RedatorSegredos.mensagemSegura(e));
         }
     }
 }

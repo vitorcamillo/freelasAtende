@@ -3,6 +3,7 @@ package com.freelasatende.service.impl;
 import com.freelasatende.config.IaConfig;
 import com.freelasatende.model.entity.Projeto;
 import com.freelasatende.service.interfaceServico.IaProvider;
+import com.freelasatende.util.RedatorSegredos;
 import com.freelasatende.util.RetryUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -52,10 +53,9 @@ final class AvaliadorIaMemoriaHelper {
     ) {
         try {
             Path arquivo = Paths.get(arquivoMemoria);
-            synchronized (memoriaLock) {
+            synchronized (ArquivoMemoriaContexto.LOCK) {
                 if (Files.exists(arquivo)) {
-                    String json = Files.readString(arquivo);
-                    JsonNode root = objectMapper.readTree(json);
+                    JsonNode root = ArquivoMemoriaContexto.ler(arquivo, objectMapper);
                     return AvaliadorIaMemoriaPromptHelper.formatarContexto(root, uso);
                 }
             }
@@ -75,23 +75,9 @@ final class AvaliadorIaMemoriaHelper {
         IaProvider iaProvider
     ) {
         try {
-            synchronized (memoriaLock) {
+            synchronized (ArquivoMemoriaContexto.LOCK) {
                 Path arquivo = Paths.get(arquivoMemoria);
-                criarDiretorioMemoriaSeNecessario(arquivo);
-                ObjectNode root;
-
-                if (Files.exists(arquivo)) {
-                    try {
-                        root = (ObjectNode) objectMapper.readTree(Files.readString(arquivo));
-                    } catch (Exception parseException) {
-                        log.warn("Memória corrompida detectada. Recriando arquivo de contexto.");
-                        root = objectMapper.createObjectNode();
-                        root.put("versao", "1.0");
-                    }
-                } else {
-                    root = objectMapper.createObjectNode();
-                    root.put("versao", "1.0");
-                }
+                ObjectNode root = ArquivoMemoriaContexto.lerOuCriar(arquivo, objectMapper);
                 root.put("data_atualizacao", LocalDateTime.now().toString());
                 root.put("proximo_projeto_id", projeto.getId() + 1);
 
@@ -135,13 +121,17 @@ final class AvaliadorIaMemoriaHelper {
 
                 root.put("data_atualizacao", LocalDateTime.now().toString());
 
-                Files.writeString(arquivo, objectMapper.writerWithDefaultPrettyPrinter()
-                    .writeValueAsString(root));
-
-                return ((ArrayNode) historico).size() == 30;
+                // Apos falha, aguardar outro lote de 20 avaliacoes antes de tentar novamente.
+                boolean otimizar = historico.size() >= 30 && (!root.has("ultima_tentativa_total")
+                    || totalAvaliados - root.path("ultima_tentativa_total").asInt() >= 20);
+                if (otimizar) {
+                    root.put("ultima_tentativa_total", totalAvaliados);
+                }
+                ArquivoMemoriaContexto.gravar(arquivo, objectMapper, root);
+                return otimizar;
             }
         } catch (Exception e) {
-            log.error("Erro ao atualizar memoria: {}", e.getMessage());
+            log.error("Erro ao atualizar memoria: {}", RedatorSegredos.mensagemSegura(e));
             return false;
         }
     }
@@ -154,51 +144,56 @@ final class AvaliadorIaMemoriaHelper {
         ObjectMapper objectMapper
     ) {
         try {
-            synchronized (memoriaLock) {
-                Path arquivo = Paths.get(arquivoMemoria);
+            Path arquivo = Paths.get(arquivoMemoria);
+            JsonNode historico;
+            int total;
+            synchronized (ArquivoMemoriaContexto.LOCK) {
                 if (!Files.exists(arquivo)) return;
+                ObjectNode root = ArquivoMemoriaContexto.ler(arquivo, objectMapper);
+                historico = root.path("historico_recente");
+                if (!historico.isArray() || historico.size() < 30) return;
+                total = root.path("estatisticas").path("total_projetos_avaliados").asInt();
+            }
 
-                ObjectNode root = (ObjectNode) objectMapper.readTree(Files.readString(arquivo));
-                JsonNode historico = root.get("historico_recente");
+            String historicoString = objectMapper.writeValueAsString(historico);
+            String prompt = String.format("""
+                Você é um otimizador de regras de negócio.
+                Analise este histórico de projetos avaliados pelo usuário.
+                Sua tarefa é destilar os padrões: o que o usuário sempre aprova e o que sempre recusa?
 
-                if (historico != null && historico.isArray() && historico.size() >= 30) {
-                    log.debug("Iniciando otimização da memória de contexto da IA ({} itens)...", historico.size());
+                Gere um resumo enxuto (máximo 5 regras concisas) de como o sistema deve avaliar projetos no futuro.
+                Não cite IDs. Apenas as regras consolidadas.
 
-                    String historicoString = objectMapper.writeValueAsString(historico);
-                    String prompt = String.format("""
-                        Você é um otimizador de regras de negócio.
-                        Analise este histórico de projetos avaliados pelo usuário.
-                        Sua tarefa é destilar os padrões: o que o usuário sempre aprova e o que sempre recusa?
+                Histórico bruto:
+                %s
+                """, historicoString);
 
-                        Gere um resumo enxuto (máximo 5 regras concisas) de como o sistema deve avaliar projetos no futuro.
-                        Não cite IDs. Apenas as regras consolidadas.
+            String resumo = RetryUtils.comRetryChecked(
+                () -> iaProvider.enviar(prompt, 1500),
+                iaConfig.getMaxRetries(),
+                "otimizar-memoria"
+            );
 
-                        Histórico bruto:
-                        %s
-                        """, historicoString);
-
-                    String resumo = RetryUtils.comRetryChecked(
-                        () -> iaProvider.enviar(prompt, 1500),
-                        iaConfig.getMaxRetries(),
-                        "otimizar-memoria"
-                    );
-
-                    if (resumo != null && !resumo.isBlank()) {
-                        root.put("regras_consolidadas", resumo.trim());
-                        ArrayNode novoHistorico = objectMapper.createArrayNode();
-                        for (int i = historico.size() - 10; i < historico.size(); i++) {
-                            novoHistorico.add(historico.get(i));
-                        }
-                        root.set("historico_recente", novoHistorico);
-                        root.put("ultima_otimizacao", LocalDateTime.now().toString());
-
-                        Files.writeString(arquivo, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(root));
-                        log.debug("Memória otimizada com sucesso! Novas regras geradas.");
-                    }
+            if (resumo == null || resumo.isBlank()) return;
+            synchronized (ArquivoMemoriaContexto.LOCK) {
+                ObjectNode root = ArquivoMemoriaContexto.ler(arquivo, objectMapper);
+                JsonNode atual = root.path("historico_recente");
+                int novos = root.path("estatisticas").path("total_projetos_avaliados").asInt() - total;
+                if (!atual.isArray() || novos < 0 || atual.size() < novos + 10) return;
+                // Preserva as entradas recebidas enquanto a IA processava o lote.
+                int inicio = atual.size() - novos - 10;
+                ArrayNode restante = objectMapper.createArrayNode();
+                for (int i = inicio; i < atual.size(); i++) {
+                    restante.add(atual.get(i));
                 }
+                root.put("regras_consolidadas", resumo.trim());
+                root.set("historico_recente", restante);
+                root.remove("ultima_tentativa_total");
+                root.put("ultima_otimizacao", LocalDateTime.now().toString());
+                ArquivoMemoriaContexto.gravar(arquivo, objectMapper, root);
             }
         } catch (Exception e) {
-            log.error("Erro ao otimizar memória de contexto: {}", e.getMessage());
+            log.error("Erro ao otimizar memória de contexto: {}", RedatorSegredos.mensagemSegura(e));
         }
     }
 
@@ -209,31 +204,21 @@ final class AvaliadorIaMemoriaHelper {
         ObjectMapper objectMapper
     ) {
         try {
-            synchronized (memoriaLock) {
+            synchronized (ArquivoMemoriaContexto.LOCK) {
                 Path arquivo = Paths.get(arquivoMemoria);
-                criarDiretorioMemoriaSeNecessario(arquivo);
-                ObjectNode root;
-
-                if (Files.exists(arquivo)) {
-                    root = (ObjectNode) objectMapper.readTree(Files.readString(arquivo));
-                } else {
-                    root = objectMapper.createObjectNode();
-                    root.put("versao", "1.0");
-                }
-
-                root.put("regras_consolidadas", novasRegras != null ? novasRegras.trim() : "");
+                ObjectNode root = ArquivoMemoriaContexto.lerOuCriar(arquivo, objectMapper);
+                root.put("regras_manuais", novasRegras != null ? novasRegras.trim() : "");
                 root.put("data_atualizacao", LocalDateTime.now().toString());
                 root.put("ultima_edicao_manual", LocalDateTime.now().toString());
 
-                Files.writeString(arquivo, objectMapper.writerWithDefaultPrettyPrinter()
-                    .writeValueAsString(root));
+                ArquivoMemoriaContexto.gravar(arquivo, objectMapper, root);
             }
 
             log.info("Regras consolidadas salvas manualmente pelo usuario ({} chars)",
                 novasRegras != null ? novasRegras.length() : 0);
         } catch (Exception e) {
-            log.error("Erro ao salvar regras consolidadas: {}", e.getMessage());
-            throw new RuntimeException("Falha ao salvar regras: " + e.getMessage(), e);
+            log.error("Erro ao salvar regras consolidadas: {}", RedatorSegredos.mensagemSegura(e));
+            throw new RuntimeException("Falha ao salvar regras: " + RedatorSegredos.mensagemSegura(e), e);
         }
     }
 
@@ -271,7 +256,7 @@ final class AvaliadorIaMemoriaHelper {
         diagnostico.put("arquivoMemoriaPath", arquivo.toAbsolutePath().toString());
         diagnostico.put("arquivoMemoriaExiste", Files.exists(arquivo));
 
-        synchronized (memoriaLock) {
+        synchronized (ArquivoMemoriaContexto.LOCK) {
             if (!Files.exists(arquivo)) {
                 alertas.add("Arquivo de memoria ainda nao foi criado");
                 diagnostico.put("saude", alertas.isEmpty() ? "OK" : "ATENCAO");
@@ -281,7 +266,7 @@ final class AvaliadorIaMemoriaHelper {
 
             try {
                 diagnostico.put("arquivoMemoriaTamanhoBytes", Files.size(arquivo));
-                JsonNode root = objectMapper.readTree(Files.readString(arquivo));
+                JsonNode root = ArquivoMemoriaContexto.ler(arquivo, objectMapper);
 
                 diagnostico.put("versaoMemoria", root.path("versao").asText("desconhecida"));
                 String dataAtualizacao = root.path("data_atualizacao").asText(null);
@@ -349,7 +334,10 @@ final class AvaliadorIaMemoriaHelper {
                 diagnostico.put("historicoRecusados", historicoRecusados);
                 diagnostico.put("ultimaEntradaHistorico", ultimaEntrada);
 
-                String regrasConsolidadas = root.path("regras_consolidadas").asText("");
+                String regrasConsolidadas = root.path("regras_manuais").asText("");
+                if (regrasConsolidadas.isBlank()) {
+                    regrasConsolidadas = root.path("regras_consolidadas").asText("");
+                }
                 boolean temRegrasConsolidadas = regrasConsolidadas != null && !regrasConsolidadas.isBlank();
                 diagnostico.put("temRegrasConsolidadas", temRegrasConsolidadas);
                 diagnostico.put("regrasConsolidadasTamanho", regrasConsolidadas != null ? regrasConsolidadas.length() : 0);
@@ -367,8 +355,8 @@ final class AvaliadorIaMemoriaHelper {
                     alertas.add("Sem projetos avaliados na memoria");
                 }
             } catch (Exception e) {
-                alertas.add("Erro ao ler arquivo de memoria: " + e.getMessage());
-                diagnostico.put("erroLeituraMemoria", e.getMessage());
+                alertas.add("Erro ao ler arquivo de memoria: " + RedatorSegredos.mensagemSegura(e));
+                diagnostico.put("erroLeituraMemoria", RedatorSegredos.mensagemSegura(e));
             }
         }
 

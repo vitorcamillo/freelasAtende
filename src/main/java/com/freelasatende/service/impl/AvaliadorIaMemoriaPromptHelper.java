@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 
 /**
  * Formata o contexto de memoria injetado no prompt da IA conforme o uso.
@@ -24,9 +26,13 @@ final class AvaliadorIaMemoriaPromptHelper {
         StringBuilder sb = new StringBuilder();
 
         if (uso == AvaliadorIaMemoriaHelper.ContextoUso.TRIAGEM) {
-            if (root.has("regras_consolidadas") && !root.path("regras_consolidadas").asText().isBlank()) {
+            var linhas = new LinkedHashSet<String>();
+            for (String campo : List.of("regras_manuais", "regras_consolidadas")) {
+                root.path(campo).asText("").lines().map(String::trim).filter(l -> !l.isBlank()).forEach(linhas::add);
+            }
+            if (!linhas.isEmpty()) {
                 sb.append("REGRAS DE AVALIAÇÃO CONSOLIDADAS PELO SEU APRENDIZADO:\n");
-                sb.append(root.path("regras_consolidadas").asText()).append("\n\n");
+                sb.append(String.join("\n", linhas)).append("\n\n");
             }
         } else {
             appendRegrasDeConversa(sb, root.path("regras_ensinamento"), uso);
@@ -70,6 +76,7 @@ final class AvaliadorIaMemoriaPromptHelper {
             return;
         }
         List<String> regras = new ArrayList<>();
+        var vistas = new HashSet<String>();
         for (int i = ensinamentos.size() - 1; i >= 0; i--) {
             JsonNode item = ensinamentos.get(i);
             String tipo = item.path("tipo_acao").asText("");
@@ -80,7 +87,7 @@ final class AvaliadorIaMemoriaPromptHelper {
                 continue;
             }
             String regra = item.path("regra").asText("").trim();
-            if (regra.isBlank() || regras.contains(regra)) {
+            if (regra.isBlank() || !vistas.add(regra)) {
                 continue;
             }
             String motivo = item.path("motivo").asText("").trim();
