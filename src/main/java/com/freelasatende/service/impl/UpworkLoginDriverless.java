@@ -12,10 +12,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -112,6 +109,7 @@ public class UpworkLoginDriverless {
                 driver = new JavaDriverless("UpworkLoginTmp-" + System.currentTimeMillis(), options, false);
             }
 
+            long inicioLogin = System.currentTimeMillis();
             String urlLogin = config.getUrlBase() + "/ab/account-security/login";
             log.info("Navegando para: {}", urlLogin);
             // O driver.get() estoura TimeoutException quando o Upwork demora a
@@ -172,7 +170,7 @@ public class UpworkLoginDriverless {
                 "from:upwork.com (verification OR code OR security OR login)"
             );
             if (otp.pareceTelaOtp(driver)) {
-                url = otp.resolver(driver);
+                url = otp.resolver(driver, inicioLogin);
             }
 
             log.info("URL final Upwork: {}", url);
@@ -192,7 +190,7 @@ public class UpworkLoginDriverless {
             return false;
 
         } catch (Exception e) {
-            log.error("Erro no login Upwork: {}", e.getMessage(), e);
+            log.error("Erro no login Upwork: {}", com.freelasatende.util.RedatorSegredos.mensagemSegura(e));
             return false;
         } finally {
             if (driver != null) {
@@ -215,7 +213,7 @@ public class UpworkLoginDriverless {
         boolean naTelaLogin = u.contains("/ab/account-security/login")
             || u.endsWith("/login") || u.contains("/login?")
             || u.contains("otp") || u.contains("verify") || u.contains("challenge");
-        return !naTelaLogin && u.contains("upwork.com");
+        return !naTelaLogin && SessaoDoNavegador.urlDaPlataforma(url, "upwork.com");
     }
 
     private void preencher(JavaDriverless driver, String[] selectors, String valor) {
@@ -423,43 +421,19 @@ public class UpworkLoginDriverless {
         try {
             List<Map<String, Object>> cookies = driver.getCookies();
             log.info("Cookies CDP encontrados: {}", cookies.size());
-            Map<String, String> cookieMap = new HashMap<>();
-            for (Map<String, Object> cookie : cookies) {
-                Object name = cookie.get("name");
-                Object value = cookie.get("value");
-                if (name != null && value != null) {
-                    cookieMap.put(name.toString(), value.toString());
-                }
-            }
+            Map<String, String> cookieMap = SessaoDoNavegador.filtrar(cookies, "upwork.com");
             boolean temSessao = cookieMap.containsKey("oauth2_global_js_token")
-                || cookieMap.containsKey("master_access_token")
-                || cookieMap.containsKey("user_uid")
-                || cookieMap.containsKey("XSRF-TOKEN");
-            if (temSessao) {
-                log.info("Cookies de sessao Upwork encontrados.");
-            } else {
-                log.warn("Cookies de sessao Upwork nao reconhecidos. Keys: {}", cookieMap.keySet());
-            }
-            salvarCookies(cookieMap);
+                || cookieMap.containsKey("master_access_token");
+            if (!temSessao) return false;
+            SessaoDoNavegador.gravarAtomico(Path.of(config.getCookiesArquivo()),
+                objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(cookieMap));
             log.info("{} cookies Upwork exportados e salvos.", cookieMap.size());
-            return !cookieMap.isEmpty() && temSessao;
+            return true;
         } catch (Exception e) {
-            log.error("Erro ao exportar cookies Upwork: {}", e.getMessage());
+            log.error("Erro ao exportar cookies Upwork: {}", com.freelasatende.util.RedatorSegredos.mensagemSegura(e));
             return false;
         }
     }
 
-    private void salvarCookies(Map<String, String> cookies) {
-        try {
-            Path arquivo = Paths.get(config.getCookiesArquivo());
-            Path dir = arquivo.getParent();
-            if (dir != null && !Files.exists(dir)) {
-                Files.createDirectories(dir);
-            }
-            objectMapper.writerWithDefaultPrettyPrinter().writeValue(arquivo.toFile(), cookies);
-            log.info("Cookies Upwork salvos em {}", config.getCookiesArquivo());
-        } catch (Exception e) {
-            log.error("Erro ao salvar cookies Upwork: {}", e.getMessage());
-        }
-    }
+
 }

@@ -3,6 +3,7 @@ package com.freelasatende.service.impl;
 import com.freelasatende.config.FreelasConfig;
 import com.freelasatende.service.interfaceServico.AutenticacaoService;
 import com.freelasatende.service.interfaceServico.GerenciadorConexoesService;
+import com.freelasatende.util.RedatorSegredos;
 import com.freelasatende.util.RetryUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
@@ -22,7 +23,6 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -95,7 +95,7 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
             return valida;
 
         } catch (Exception e) {
-            log.warn("Erro ao verificar sessão: {}", e.getMessage());
+            log.warn("Erro ao verificar sessão: {}", RedatorSegredos.mensagemSegura(e));
             return false;
         }
     }
@@ -111,7 +111,7 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
     @Override
     public void fazerLogin(String email, String senha) {
         try {
-            log.info("Tentando login com email: {}", email);
+            log.info("Tentando login com email: ***");
 
             String dadosForm = "email=" + URLEncoder.encode(email, java.nio.charset.StandardCharsets.UTF_8)
                 + "&password=" + URLEncoder.encode(senha, java.nio.charset.StandardCharsets.UTF_8);
@@ -150,7 +150,7 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
             }
 
         } catch (Exception e) {
-            log.error("Erro ao fazer login: {}", e.getMessage());
+            log.error("Erro ao fazer login: {}", RedatorSegredos.mensagemSegura(e));
         }
     }
 
@@ -159,43 +159,48 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
      * Chamado quando o CAPTCHA solver exporta cookies para data/cookies.json
      */
     @Override
-    public void carregarCookiesJson(String jsonCookies) {
+    public synchronized void carregarCookiesJson(String jsonCookies) {
+        Map<String, String> cookies = new HashMap<>();
         try {
-            @SuppressWarnings("unchecked")
-            Map<String, String> cookies = objectMapper.readValue(jsonCookies,
-                objectMapper.getTypeFactory().constructMapType(HashMap.class, String.class, String.class));
-
-            if (!cookies.isEmpty()) {
-                atualizarCookiesAtuais(cookies);
-                salvarCookies();
-                log.info("Cookies externos carregados: {} cookies", cookies.size());
+            var raiz = objectMapper.reader().with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                .readTree(jsonCookies);
+            if (raiz != null && raiz.isObject()) {
+                raiz.fields().forEachRemaining(campo -> {
+                    var valor = campo.getValue();
+                    if (campo.getKey().isBlank() || !valor.isTextual()) {
+                        throw new IllegalArgumentException("Cookie invalido");
+                    }
+                    if (!valor.asText().isBlank()) cookies.put(campo.getKey(), valor.asText());
+                });
             }
-        } catch (Exception e) {
-            log.error("Erro ao carregar cookies externos: {}", e.getMessage());
+        } catch (IOException | IllegalArgumentException e) {
+            throw new IllegalArgumentException("JSON de cookies invalido. Use nomes e valores em texto.");
+        }
+        if (cookies.isEmpty()) throw new IllegalArgumentException("Informe ao menos um cookie com valor.");
+        try {
+            persistirCookies(cookies);
+            atualizarCookiesAtuais(cookies);
+        } catch (IOException e) {
+            throw new IllegalStateException("Nao foi possivel salvar os cookies.", e);
         }
     }
 
     @Override
-    public void salvarCookies() {
+    public synchronized void salvarCookies() {
         try {
-            Path arquivo = Paths.get(arquivoCookies);
-            Path dir = arquivo.getParent();
-            if (dir != null && !Files.exists(dir)) {
-                Files.createDirectories(dir);
-            }
-            if (Files.exists(arquivo) && Files.size(arquivo) > 0) {
-                Path backup = Paths.get(arquivo.toString() + ".bak-" + System.currentTimeMillis());
-                Files.copy(arquivo, backup, StandardCopyOption.REPLACE_EXISTING);
-                log.info("Backup dos cookies salvo em {}", backup);
-            }
-
-            objectMapper.writerWithDefaultPrettyPrinter()
-                .writeValue(arquivo.toFile(), cookiesAtual.get());
-            log.info("Cookies salvos em {} ({} cookies)", arquivoCookies, cookiesAtual.get().size());
-
+            persistirCookies(cookiesAtual.get());
         } catch (IOException e) {
-            log.error("Erro ao salvar cookies: {}", e.getMessage());
+            log.error("Erro ao salvar cookies: {}", RedatorSegredos.mensagemSegura(e));
         }
+    }
+
+    private void persistirCookies(Map<String, String> cookies) throws IOException {
+        Path arquivo = Paths.get(arquivoCookies).toAbsolutePath();
+        if (Files.exists(arquivo) && Files.size(arquivo) > 0) {
+            Path backup = arquivo.resolveSibling(arquivo.getFileName() + ".bak-" + System.currentTimeMillis());
+            SessaoDoNavegador.gravarAtomico(backup, Files.readString(arquivo));
+        }
+        SessaoDoNavegador.gravarAtomico(arquivo, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(cookies));
     }
 
     @Override
@@ -216,7 +221,7 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
                 }
             }
         } catch (Exception e) {
-            log.warn("Erro ao carregar cookies: {}", e.getMessage());
+            log.warn("Erro ao carregar cookies do arquivo.");
         }
         return false;
     }

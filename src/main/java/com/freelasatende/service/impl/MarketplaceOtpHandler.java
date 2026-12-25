@@ -86,6 +86,10 @@ final class MarketplaceOtpHandler {
      * @return URL atual apos a tentativa (inalterada se houve timeout).
      */
     String resolver(JavaDriverless driver) throws Exception {
+        return resolver(driver, System.currentTimeMillis());
+    }
+
+    String resolver(JavaDriverless driver, long inicioLogin) throws Exception {
         log.info("[OTP][{}] Tela de verificacao (OTP/MFA) detectada.", plataforma);
         try { driver.screenshot(plataforma.toLowerCase() + "_otp_aguardando.png"); } catch (Exception ignore) {}
 
@@ -93,7 +97,7 @@ final class MarketplaceOtpHandler {
         log.info("   Aguardando codigo OTP via Telegram ou arquivo {} (timeout {}s)...",
             arquivoOtp, timeoutMillis / 1000);
 
-        String codigo = aguardarCodigo();
+        String codigo = aguardarCodigo(inicioLogin);
         if (codigo == null) {
             log.warn("   [OTP][{}] Timeout aguardando codigo. A janela segue aberta para digitacao manual.", plataforma);
             return LoginDriverlessDomHelper.urlAtualSegura(driver);
@@ -116,18 +120,17 @@ final class MarketplaceOtpHandler {
                 + "O login assistido esta pedindo o codigo de verificacao (OTP/2FA).\n"
                 + "Responda com o codigo numerico, ou grave em " + arquivoOtp + ".");
         } catch (Exception e) {
-            log.warn("   Erro ao notificar Telegram sobre OTP {}: {}", plataforma, e.getMessage());
+            log.warn("   Erro ao notificar Telegram sobre OTP {}: {}", plataforma, com.freelasatende.util.RedatorSegredos.mensagemSegura(e));
         }
     }
 
-    private String aguardarCodigo() throws InterruptedException {
+    private String aguardarCodigo(long inicioLogin) throws InterruptedException {
         long deadline = System.currentTimeMillis() + timeoutMillis;
-        long inicio = System.currentTimeMillis();
         mfaCodeInbox.iniciarEspera();
         try {
             while (System.currentTimeMillis() < deadline) {
                 // Fonte primaria: e-mail de verificacao lido do Gmail (read-only).
-                String viaGmail = lerCodigoGmail(inicio);
+                String viaGmail = lerCodigoGmail(inicioLogin);
                 if (viaGmail != null) {
                     return viaGmail;
                 }
@@ -156,7 +159,7 @@ final class MarketplaceOtpHandler {
         }
         // Aceita apenas e-mails recentes o suficiente para pertencer a este login.
         int idadeMin = 15;
-        String codigo = gmailOtpReader.buscarCodigo(gmailRemetenteQuery, idadeMin);
+        String codigo = gmailOtpReader.buscarCodigo(gmailRemetenteQuery, idadeMin, inicioLogin);
         if (codigo != null) {
             log.info("   [OTP][{}] Codigo obtido automaticamente por e-mail (Gmail).", plataforma);
         }

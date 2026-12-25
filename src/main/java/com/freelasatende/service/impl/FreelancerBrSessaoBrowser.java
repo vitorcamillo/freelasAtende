@@ -63,7 +63,7 @@ final class FreelancerBrSessaoBrowser {
         if (destino.getParent() != null) {
             Files.createDirectories(destino.getParent());
         }
-        Files.writeString(destino, objectMapper.writeValueAsString(mapa));
+        SessaoDoNavegador.gravarAtomico(destino, objectMapper.writeValueAsString(mapa));
         // O cf_clearance fica atrelado ao User-Agent do navegador que o gerou.
         // Guarda o UA real do Chrome para o transporte HTTP usar o mesmo, em
         // vez do default configurado (que difere do Chrome do container).

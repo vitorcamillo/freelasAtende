@@ -94,7 +94,7 @@ final class TelegramSystemCommandExecutor {
                     ? "✅ Cookies atualizados e sessão válida!"
                     : "⚠️ Cookies atualizados mas sessão pode estar inválida");
         } catch (Exception e) {
-            telegramService.enviarNotificacao("❌ Erro ao atualizar cookies: " + e.getMessage());
+            telegramService.enviarNotificacao("❌ Erro ao atualizar cookies: " + com.freelasatende.util.RedatorSegredos.mensagemSegura(e));
         }
     }
 

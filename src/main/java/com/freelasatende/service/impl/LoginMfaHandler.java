@@ -20,7 +20,6 @@ final class LoginMfaHandler {
         log.info("🔒 Tela de Autenticação Multifator (MFA) detectada!");
 
         String infoMfa = extrairInfoMfa(driver);
-        log.info("   {}", infoMfa != null && !infoMfa.isBlank() ? infoMfa.replace("\n", " ") : "MFA requisitado");
         try { driver.screenshot("mfa_aguardando.png"); } catch (Exception ignore) {}
 
         notificarTelegram(infoMfa);
@@ -65,7 +64,7 @@ final class LoginMfaHandler {
                 "Por favor, responda com o código numérico.";
             telegramService.enviarNotificacao(msg);
         } catch (Exception e) {
-            log.warn("Erro ao notificar Telegram sobre MFA: {}", e.getMessage());
+            log.warn("Erro ao notificar Telegram sobre MFA: {}", com.freelasatende.util.RedatorSegredos.mensagemSegura(e));
         }
     }
 
@@ -77,7 +76,7 @@ final class LoginMfaHandler {
                 // Código entregue pelo poller único do Telegram (TelegramCommandHandler).
                 String codigoTelegram = mfaCodeInbox.aguardar(3_000L);
                 if (codigoTelegram != null) {
-                    log.info("   ✅ Código MFA recebido via Telegram: {}", codigoTelegram);
+                    log.info("   ✅ Código MFA recebido via Telegram");
                     return codigoTelegram;
                 }
 
@@ -101,9 +100,9 @@ final class LoginMfaHandler {
             return null;
         }
         try {
-            String content = new String(Files.readAllBytes(mfaFile.toPath())).trim();
+            String content = Files.readString(mfaFile.toPath(), java.nio.charset.StandardCharsets.UTF_8).trim();
             if (!content.isEmpty()) {
-                log.info("   ✅ Código MFA lido do arquivo: {}", content);
+                log.info("   ✅ Código MFA lido do arquivo");
                 mfaFile.delete();
                 return content;
             }
@@ -119,7 +118,7 @@ final class LoginMfaHandler {
             "if(input) {" +
             "  input.focus();" +
             "  input.value = '';" +
-            "  let text = '" + codigoMfa + "';" +
+            "  let text = " + LoginDriverlessDomHelper.jsString(codigoMfa) + ";" +
             "  let setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;" +
             "  for(let i = 0; i < text.length; i++) {" +
             "    setter.call(input, input.value + text[i]);" +

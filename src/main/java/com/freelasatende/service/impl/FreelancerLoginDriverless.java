@@ -12,10 +12,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -105,6 +102,7 @@ public class FreelancerLoginDriverless {
                 driver = new JavaDriverless("FreelancerLoginTmp-" + System.currentTimeMillis(), options, false);
             }
 
+            long inicioLogin = System.currentTimeMillis();
             String urlLogin = config.getUrlBase() + "/login";
             log.info("Navegando para: {}", urlLogin);
             driver.get(urlLogin);
@@ -139,7 +137,7 @@ public class FreelancerLoginDriverless {
                 "from:freelancer.com (verification OR code OR security OR login OR OTP)"
             );
             if (otp.pareceTelaOtp(driver)) {
-                url = otp.resolver(driver);
+                url = otp.resolver(driver, inicioLogin);
             }
 
             log.info("URL final Freelancer: {}", url);
@@ -158,7 +156,7 @@ public class FreelancerLoginDriverless {
             return false;
 
         } catch (Exception e) {
-            log.error("Erro no login Freelancer: {}", e.getMessage(), e);
+            log.error("Erro no login Freelancer: {}", com.freelasatende.util.RedatorSegredos.mensagemSegura(e));
             return false;
         } finally {
             if (driver != null) {
@@ -175,7 +173,7 @@ public class FreelancerLoginDriverless {
         String u = url.toLowerCase();
         boolean naTelaLogin = u.contains("/login") || u.contains("/signup")
             || u.contains("otp") || u.contains("verify") || u.contains("challenge");
-        return !naTelaLogin && u.contains("freelancer.com");
+        return !naTelaLogin && SessaoDoNavegador.urlDaPlataforma(url, "freelancer.com");
     }
 
     private void preencher(JavaDriverless driver, String[] selectors, String valor) {
@@ -239,43 +237,20 @@ public class FreelancerLoginDriverless {
         try {
             List<Map<String, Object>> cookies = driver.getCookies();
             log.info("Cookies CDP encontrados: {}", cookies.size());
-            Map<String, String> cookieMap = new HashMap<>();
-            for (Map<String, Object> cookie : cookies) {
-                Object name = cookie.get("name");
-                Object value = cookie.get("value");
-                if (name != null && value != null) {
-                    cookieMap.put(name.toString(), value.toString());
-                }
-            }
+            Map<String, String> cookieMap = SessaoDoNavegador.filtrar(cookies, "freelancer.com");
             boolean temSessao = cookieMap.containsKey("GETAFREE_AUTH_HASH_V2")
                 || cookieMap.containsKey("GETAFREE_AUTH_HASH")
-                || cookieMap.containsKey("gaf_csrf_token")
                 || cookieMap.containsKey("freelancer_session");
-            if (temSessao) {
-                log.info("Cookies de sessao Freelancer encontrados.");
-            } else {
-                log.warn("Cookies de sessao Freelancer nao reconhecidos. Keys: {}", cookieMap.keySet());
-            }
-            salvarCookies(cookieMap);
+            if (!temSessao) return false;
+            SessaoDoNavegador.gravarAtomico(Path.of(config.getCookiesArquivo()),
+                objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(cookieMap));
             log.info("{} cookies Freelancer exportados e salvos.", cookieMap.size());
-            return !cookieMap.isEmpty() && temSessao;
+            return true;
         } catch (Exception e) {
-            log.error("Erro ao exportar cookies Freelancer: {}", e.getMessage());
+            log.error("Erro ao exportar cookies Freelancer: {}", com.freelasatende.util.RedatorSegredos.mensagemSegura(e));
             return false;
         }
     }
 
-    private void salvarCookies(Map<String, String> cookies) {
-        try {
-            Path arquivo = Paths.get(config.getCookiesArquivo());
-            Path dir = arquivo.getParent();
-            if (dir != null && !Files.exists(dir)) {
-                Files.createDirectories(dir);
-            }
-            objectMapper.writerWithDefaultPrettyPrinter().writeValue(arquivo.toFile(), cookies);
-            log.info("Cookies Freelancer salvos em {}", config.getCookiesArquivo());
-        } catch (Exception e) {
-            log.error("Erro ao salvar cookies Freelancer: {}", e.getMessage());
-        }
-    }
+
 }

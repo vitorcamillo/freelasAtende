@@ -21,7 +21,7 @@ public class GmailOtpReader {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private volatile HttpClient httpClient;
-    private volatile boolean tentouInicializar;
+    private volatile boolean desativado;
     private volatile String accessTokenCache;
     private volatile long accessTokenExpira;
 
@@ -30,6 +30,10 @@ public class GmailOtpReader {
     public boolean disponivel() { return obterToken() != null; }
 
     public String buscarCodigo(String remetenteQuery, int maxIdadeMinutos) {
+        return buscarCodigo(remetenteQuery, maxIdadeMinutos, 0L);
+    }
+
+    String buscarCodigo(String remetenteQuery, int maxIdadeMinutos, long inicioLogin) {
         String token = obterToken();
         if (token == null) return null;
         try {
@@ -44,13 +48,16 @@ public class GmailOtpReader {
                 JsonNode msgs = thread.path("messages");
                 for (int i = msgs.size() - 1; i >= 0; i--) {
                     JsonNode msg = msgs.get(i);
+                    long data = msg.path("internalDate").asLong(0);
+                    long agora = System.currentTimeMillis();
+                    if (data <= 0 || data > agora || data < inicioLogin || data < agora - maxIdadeMinutos * 60_000L) continue;
                     String codigo = extrairCodigoDeTextos(cabecalho(msg, "Subject"), msg.path("snippet").asText(""));
                     if (codigo != null) { log.info("[GmailOTP] Codigo para query '{}'.", remetenteQuery); return codigo; }
                 }
             }
             return null;
         } catch (Exception e) {
-            log.warn("[GmailOTP] Falha ({}): {}", remetenteQuery, e.getMessage());
+            log.warn("[GmailOTP] Falha ao consultar mensagens ({}).", e.getClass().getSimpleName());
             return null;
         }
     }
@@ -84,10 +91,10 @@ public class GmailOtpReader {
     private String obterToken() {
         long agora = System.currentTimeMillis();
         if (accessTokenCache != null && agora < accessTokenExpira) return accessTokenCache;
-        if (tentouInicializar && accessTokenCache == null) return null;
+        if (desativado) return null;
         synchronized (this) {
             if (accessTokenCache != null && agora < accessTokenExpira) return accessTokenCache;
-            tentouInicializar = true;
+            if (desativado) return null;
             try {
                 String at = valor("GMAIL_ACCESS_TOKEN");
                 if (at != null && !at.isBlank()) {
@@ -101,14 +108,20 @@ public class GmailOtpReader {
                     JsonNode root = objectMapper.readTree(client().send(req, HttpResponse.BodyHandlers.ofString()).body());
                     String novo = root.path("access_token").asText("");
                     int exp = root.path("expires_in").asInt(3600);
-                    if (novo.isBlank()) throw new RuntimeException("Sem token");
+                    if (novo.isBlank()) {
+                        String erro = root.path("error").asText("");
+                        desativado = "invalid_client".equals(erro) || "invalid_grant".equals(erro)
+                            || "unauthorized_client".equals(erro);
+                        return null;
+                    }
                     accessTokenCache = novo; accessTokenExpira = agora + (exp - 60) * 1000L;
                     log.info("[GmailOTP] Inicializado (read-only)."); return novo;
                 }
+                desativado = true;
                 log.info("[GmailOTP] Gmail nao configurado; OTP inativo.");
                 return null;
             } catch (Exception e) {
-                log.info("[GmailOTP] Gmail nao configurado ({}).", e.getMessage());
+                log.warn("[GmailOTP] Falha ao obter token ({}).", e.getClass().getSimpleName());
                 return null;
             }
         }

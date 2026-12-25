@@ -10,14 +10,9 @@ import io.github.selenium.javaDriverless.types.ChromeOptions;
 import io.github.selenium.javaDriverless.types.WebElement;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -56,9 +51,6 @@ public class LoginJavaDriverless {
         "iframe[src*='challenges.cloudflare.com'], iframe[src*='turnstile']";
     private static final String SELECTOR_TURNSTILE_HOST =
         ".cf-turnstile, div[data-sitekey]";
-
-    @Value("${auth.cookies-arquivo:data/cookies.json}")
-    private String arquivoCookies;
 
     /**
      * Executa login completo via JavaDriverless.
@@ -116,9 +108,8 @@ public class LoginJavaDriverless {
             log.info("   URL atual: {}", url);
 
             // Se já não está mais no login (sessão anterior válida), exportar cookies
-            if (!url.contains("login")) {
-                log.info("✅ Sessão anterior ainda válida!");
-                recusaGuard.limpar();
+            if (!SessaoDoNavegador.urlDaPlataforma(url, "99freelas.com.br")) return false;
+            if (foraDoLogin(url)) {
                 return exportarESalvarCookies(driver);
             }
 
@@ -155,6 +146,7 @@ public class LoginJavaDriverless {
             TimeUnit.SECONDS.sleep(8);
 
             url = driver.getCurrentUrl();
+            if (!SessaoDoNavegador.urlDaPlataforma(url, "99freelas.com.br")) return false;
             log.info("   URL após login: {}", url);
 
             // 6.5. Lidar com Autenticação Multifator (MFA)
@@ -165,9 +157,7 @@ public class LoginJavaDriverless {
             // 7. Verificar resultado
             log.info("📊 URL final: {}", url);
 
-            if (url != null && !url.contains("login") && !url.contains("mfa/session/confirm")) {
-                log.info("✅ LOGIN BEM-SUCEDIDO!");
-                recusaGuard.limpar();
+            if (foraDoLogin(url)) {
                 return exportarESalvarCookies(driver);
             }
 
@@ -185,7 +175,7 @@ public class LoginJavaDriverless {
             return false;
 
         } catch (Exception e) {
-            log.error("❌ Erro no login JavaDriverless: {}", e.getMessage(), e);
+            log.error("❌ Erro no login JavaDriverless: {}", com.freelasatende.util.RedatorSegredos.mensagemSegura(e));
             return false;
         } finally {
             if (driver != null) {
@@ -437,6 +427,11 @@ public class LoginJavaDriverless {
         return;
     }
 
+    private static boolean foraDoLogin(String url) {
+        return SessaoDoNavegador.urlDaPlataforma(url, "99freelas.com.br")
+            && !url.toLowerCase(java.util.Locale.ROOT).contains("login") && !url.contains("/mfa/");
+    }
+
     /**
      * Exporta cookies via CDP Network.getAllCookies e salva em arquivo.
      * Usa o método nativo getCookies() do JavaDriverless que retorna
@@ -447,54 +442,20 @@ public class LoginJavaDriverless {
             List<Map<String, Object>> cookies = driver.getCookies();
             log.info("   Cookies CDP encontrados: {}", cookies.size());
 
-            Map<String, String> cookieMap = new HashMap<>();
-            for (Map<String, Object> cookie : cookies) {
-                String name = (String) cookie.get("name");
-                String value = (String) cookie.get("value");
-                if (name != null && value != null) {
-                    cookieMap.put(name, value);
-                }
-            }
-
-            // Verificar cookies essenciais
+            Map<String, String> cookieMap = SessaoDoNavegador.filtrar(cookies, "99freelas.com.br");
             boolean temSessao = cookieMap.containsKey("JSESSIONID") ||
                                 cookieMap.containsKey("sgcn") ||
                                 cookieMap.containsKey("_freelas_session");
 
-            if (temSessao) {
-                log.info("   ✅ Cookies de sessão encontrados!");
-            } else {
-                log.warn("   ⚠️ Cookies de sessão não encontrados. Keys: {}", cookieMap.keySet());
-            }
-
-            // Salvar em arquivo
-            salvarCookies(cookieMap);
+            if (!temSessao) return false;
             autenticacaoService.carregarCookiesJson(objectMapper.writeValueAsString(cookieMap));
+            recusaGuard.limpar();
             log.info("✅ {} cookies exportados e salvos", cookieMap.size());
             return true;
 
         } catch (Exception e) {
-            log.error("❌ Erro ao exportar cookies: {}", e.getMessage());
+            log.error("❌ Erro ao exportar cookies: {}", com.freelasatende.util.RedatorSegredos.mensagemSegura(e));
             return false;
-        }
-    }
-
-    /**
-     * Salva cookies em arquivo JSON para persistência.
-     */
-    private void salvarCookies(Map<String, String> cookies) {
-        try {
-            Path arquivo = Paths.get(arquivoCookies);
-            Path dir = arquivo.getParent();
-            if (dir != null && !Files.exists(dir)) {
-                Files.createDirectories(dir);
-            }
-
-            objectMapper.writerWithDefaultPrettyPrinter()
-                .writeValue(arquivo.toFile(), cookies);
-            log.info("   Cookies salvos em {}", arquivoCookies);
-        } catch (Exception e) {
-            log.error("   Erro ao salvar cookies: {}", e.getMessage());
         }
     }
 }
