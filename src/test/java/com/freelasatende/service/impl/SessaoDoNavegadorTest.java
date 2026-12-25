@@ -56,10 +56,56 @@ class SessaoDoNavegadorTest {
             assertEquals(original, Files.readString(arquivo));
             assertEquals(Map.of("sgcn", "anterior"), auth.obterCookies());
         }
-        verifyNoInteractions(gerente);
-        when(resposta.headers()).thenReturn(HttpHeaders.of(Map.of("Set-Cookie", List.of("sgcn=novo")), (k,v) -> true));
+        String base = "https://www.99freelas.com.br";
+        when(resposta.uri()).thenReturn(URI.create(base + "/login"));
+        when(resposta.headers()).thenReturn(HttpHeaders.of(Map.of("Set-Cookie", List.of("sgcn=novo", "JSESSIONID=anonimo")), (k,v) -> true));
+        when(resposta.body()).thenReturn("<form id='frmEfetuarLogin'></form>" + " ".repeat(1100));
         auth.fazerLogin("teste", "teste");
+        assertFalse(auth.verificarSessaoValida());
+        assertEquals(Map.of("sgcn", "anterior"), auth.obterCookies());
+        assertEquals(original, Files.readString(arquivo));
+
+        when(resposta.statusCode()).thenReturn(302);
+        var painel = mock(HttpResponse.class);
+        when(painel.statusCode()).thenReturn(200);
+        when(painel.uri()).thenReturn(URI.create(base + "/dashboard"));
+        when(painel.headers()).thenReturn(HttpHeaders.of(Map.of(), (k,v) -> true));
+        when(painel.body()).thenReturn("<form id='frmEfetuarLogin'></form>" + " ".repeat(1100));
+        doAnswer(chamada -> {
+            java.net.http.HttpRequest req = chamada.getArgument(0);
+            if (req.method().equals("POST")) return resposta;
+            assertEquals(base + "/dashboard", req.uri().toString());
+            assertEquals("sgcn=novo", req.headers().firstValue("Cookie").orElseThrow());
+            return painel;
+        }).when(http).send(any(), any());
+        for (String destino : List.of("https://outro.org", "/mfa/session/confirm/1", "/login", "/dashboard")) {
+            when(resposta.headers()).thenReturn(HttpHeaders.of(Map.of("Set-Cookie", List.of("sgcn=novo"),
+                "Location", List.of(destino)), (k,v) -> true));
+            when(resposta.body()).thenReturn("");
+            auth.fazerLogin("teste", "teste");
+            assertEquals(original, Files.readString(arquivo));
+            assertEquals(Map.of("sgcn", "anterior"), auth.obterCookies());
+        }
+        verify(painel, times(1)).body();
+        verifyNoInteractions(gerente);
+        when(painel.body()).thenReturn("<a href='/logout'>Sair</a>" + " ".repeat(1100));
+        auth.fazerLogin("teste", "teste");
+        assertEquals("novo", new ObjectMapper().readTree(arquivo.toFile()).path("sgcn").asText());
         verify(gerente).marcarSessaoRenovada();
+    }
+
+    @Test
+    void upworkPreservaArquivoSemSessao(@TempDir Path dir) throws Exception {
+        var config = new com.freelasatende.config.UpworkConfig();
+        Path arquivo = Files.writeString(dir.resolve("sessao.json"), "anterior");
+        config.setCookiesArquivo(arquivo.toString());
+        var login = new UpworkLoginDriverless(config, new ObjectMapper(), null, null, null, null);
+        var driver = mock(JavaDriverless.class);
+        when(driver.getCookies()).thenReturn(List.of(
+            Map.of("domain", ".upwork.com", "name", "tema", "value", "claro"),
+            Map.of("domain", "outro.org", "name", "master_access_token", "value", "externo")));
+        assertEquals(Boolean.FALSE, ReflectionTestUtils.invokeMethod(login, "exportarESalvarCookies", driver));
+        assertEquals("anterior", Files.readString(arquivo));
     }
 
     @Test

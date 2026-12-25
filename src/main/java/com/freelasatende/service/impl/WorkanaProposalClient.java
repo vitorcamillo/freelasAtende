@@ -68,7 +68,7 @@ class WorkanaProposalClient {
             enviando = true;
             HttpResponse<String> response = RespostaEnvio.semRedirecionamento(client())
                 .send(request, HttpResponse.BodyHandlers.ofString());
-            RespostaEnvio.verificar(PlataformaFreela.WORKANA, response, true);
+            WorkanaClientSupport.verificarEnvio(config, slug, formUrl, response);
             if (response.statusCode() >= 400) throw new MarketplaceAdapterException(PlataformaFreela.WORKANA,
                 WorkanaErrorClassifier.tipoErroEnvio(response), "Proposta Workana retornou HTTP " + response.statusCode()
                 + ": " + com.freelasatende.util.RedatorSegredos.mascarar(resumirResposta(response.body())));

@@ -152,7 +152,7 @@ class UpworkProposalClient {
             HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 401 || response.statusCode() == 403)
                 throw UpworkClient.falhaAutenticacao("Sessao Upwork expirada");
-            if (envio) FalhaDePost.verificarStatus(PlataformaFreela.UPWORK, response.statusCode());
+            if (envio) RespostaEnvio.verificarPostApi(PlataformaFreela.UPWORK, response);
             if (response.statusCode() >= 500) throw new MarketplaceAdapterException(PlataformaFreela.UPWORK,
                 MarketplaceAdapterErrorType.FALHA_REDE, "Consulta Upwork indisponivel");
             if (response.statusCode() >= 400) throw erro("Upwork " + alias + " retornou HTTP " + response.statusCode());

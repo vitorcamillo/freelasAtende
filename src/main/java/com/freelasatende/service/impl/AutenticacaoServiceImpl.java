@@ -56,7 +56,7 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
         if (httpClient == null) {
             httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(30))
-                .followRedirects(HttpClient.Redirect.NORMAL)
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
         }
         return httpClient;
@@ -78,13 +78,10 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
         }
 
         try {
-            String html = fazerGet(urlBase() + "/dashboard");
-            boolean valida = html != null
-                && html.length() > 1000
-                && !html.contains("frmEfetuarLogin")
-                && !html.contains("Faça seu login")
-                && !html.contains("Entrar na conta");
-
+            Map<String, String> atuais = cookiesAtual.get();
+            Map<String, String> candidatos = new HashMap<>(atuais);
+            boolean valida = confirmarDashboard(candidatos);
+            if (valida && !atuais.equals(candidatos)) atualizarCookiesAtuais(candidatos);
             log.debug("Sessão válida: {}", valida);
             return valida;
 
@@ -127,17 +124,19 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
                 HttpResponse.BodyHandlers.ofString()
             );
 
-            Map<String, String> cookiesResposta = extrairTodosCookies(response);
-
-            if (!cookiesResposta.isEmpty()) {
-                // Merge com cookies existentes (para não perder cookies do Cloudflare)
-                Map<String, String> merged = new HashMap<>(cookiesAtual.get());
-                merged.putAll(cookiesResposta);
-                atualizarCookiesAtuais(merged);
-                salvarCookies();
+            Map<String, String> candidatos = obterCookies();
+            candidatos.keySet().removeAll(java.util.Set.of("sgcn", "JSESSIONID", "_freelas_session"));
+            Map<String, String> novos = respostaLoginValida(response) ? extrairTodosCookies(response) : Map.of();
+            if (!novos.isEmpty()) {
+                candidatos.putAll(novos);
+                if (!confirmarDashboard(candidatos)) return;
+                synchronized (this) {
+                    persistirCookies(candidatos);
+                    atualizarCookiesAtuais(candidatos);
+                }
                 gerenciadorConexoes.marcarSessaoRenovada();
                 log.info("Login realizado com sucesso — {} cookies ativos",
-                    merged.size());
+                    candidatos.size());
             } else {
                 log.error("Login falhou - resposta sem sessão válida. " +
                     "Cloudflare pode estar bloqueando. Use JavaDriverless para login inicial.");
@@ -230,11 +229,31 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
         return versaoCookies.get();
     }
 
-    private String fazerGet(String url) throws Exception {
-        Map<String, String> cookies = cookiesAtual.get();
+    private boolean respostaLoginValida(HttpResponse<String> response) {
+        URI destino = response.uri();
+        if (destino == null || !SessaoDoNavegador.urlDaPlataforma(destino.toString(), "99freelas.com.br")
+                || paginaLogin(response.body())) return false;
+        if (response.statusCode() == 302 || response.statusCode() == 303) {
+            String location = response.headers().firstValue("Location").orElse("");
+            if (location.isBlank()) return false;
+            destino = destino.resolve(location).normalize();
+        } else if (response.statusCode() / 100 != 2) {
+            return false;
+        }
+        return SessaoDoNavegador.urlDaPlataforma(destino.toString(), "99freelas.com.br")
+            && !destino.getPath().matches("(?i).*/(login|mfa)([/.;].*)?");
+    }
 
+    private boolean paginaLogin(String html) {
+        return html != null && (html.contains("frmEfetuarLogin") || html.contains("Faça seu login")
+            || html.contains("Entrar na conta"));
+    }
+
+    private boolean confirmarDashboard(Map<String, String> cookies) throws Exception {
+        URI painel = URI.create(urlBase() + "/dashboard");
+        if (!SessaoDoNavegador.urlDaPlataforma(painel.toString(), "99freelas.com.br")) return false;
         HttpRequest request = HttpRequest.newBuilder()
-            .uri(URI.create(url))
+            .uri(painel)
             .header("User-Agent", freelasConfig.getUserAgent())
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             .header("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.8")
@@ -247,20 +266,11 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
             request,
             HttpResponse.BodyHandlers.ofString()
         );
-        if (response.statusCode() >= 400) {
-            throw new IllegalStateException("GET " + URI.create(url).getPath()
-                + " retornou HTTP " + response.statusCode());
-        }
-
-        // Atualizar cookies se receber novos
-        Map<String, String> novosCookies = extrairTodosCookies(response);
-        if (!novosCookies.isEmpty()) {
-            Map<String, String> merged = new HashMap<>(cookiesAtual.get());
-            merged.putAll(novosCookies);
-            atualizarCookiesAtuais(merged);
-        }
-
-        return response.body();
+        String html = response.body();
+        if (response.statusCode() != 200 || !painel.equals(response.uri())
+                || html == null || html.length() <= 1000 || paginaLogin(html)) return false;
+        cookies.putAll(extrairTodosCookies(response));
+        return true;
     }
 
     private void atualizarCookiesAtuais(Map<String, String> cookies) {
@@ -284,10 +294,6 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
     private Map<String, String> extrairTodosCookies(HttpResponse<?> response) {
         Map<String, String> cookies = new HashMap<>();
 
-        if (response.uri() == null || response.statusCode() / 100 != 2
-                || !SessaoDoNavegador.urlDaPlataforma(response.uri().toString(), "99freelas.com.br")) {
-            return Map.of();
-        }
         String host = response.uri().getHost();
         for (String header : response.headers().allValues("set-cookie")) {
             for (HttpCookie cookie : HttpCookie.parse(header)) {

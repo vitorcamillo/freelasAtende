@@ -152,7 +152,7 @@ class WorkanaClient {
             post = true;
             HttpResponse<String> response = RespostaEnvio.semRedirecionamento(client())
                 .send(request, HttpResponse.BodyHandlers.ofString());
-            RespostaEnvio.verificar(PlataformaFreela.WORKANA, response, true);
+            WorkanaClientSupport.verificarEnvio(config, slug, formUrl, response);
 
             if (response.statusCode() < 200 || response.statusCode() >= 400) {
                 MarketplaceAdapterErrorType tipoErro = tipoErroEnvio(response);
@@ -270,7 +270,7 @@ class WorkanaClient {
             post = true;
             HttpResponse<String> response = RespostaEnvio.semRedirecionamento(client())
                 .send(request, HttpResponse.BodyHandlers.ofString());
-            RespostaEnvio.verificar(PlataformaFreela.WORKANA, response, true);
+            WorkanaClientSupport.verificarEnvio(config, contexto.slugProjeto(), contexto.inboxUrl(), response);
             if (response.statusCode() < 200 || response.statusCode() >= 400) {
                 MarketplaceAdapterErrorType tipoErro = tipoErroEnvio(response);
                 throw new MarketplaceAdapterException(

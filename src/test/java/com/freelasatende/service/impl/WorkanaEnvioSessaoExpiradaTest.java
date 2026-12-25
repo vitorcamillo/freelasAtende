@@ -18,6 +18,28 @@ import static org.mockito.Mockito.*;
 
 class WorkanaEnvioSessaoExpiradaTest {
     @Test
+    void redirecionamentoExigeConversaDoProjeto() {
+        var config = new WorkanaConfig();
+        config.setWorkerSlug("worker");
+        HttpResponse<String> resposta = mock(HttpResponse.class);
+        when(resposta.uri()).thenReturn(java.net.URI.create(config.getUrlBase() + "/messages/index/teste/worker"));
+        for (int status : List.of(302, 303)) {
+            when(resposta.statusCode()).thenReturn(status);
+            for (String destino : List.of("", "/messages/bid/teste/?tab=bid", "/messages/index/teste/worker",
+                    "https://outro.org/inbox/teste/worker", "/inbox/outro/worker", ":// inválida")) {
+                when(resposta.headers()).thenReturn(HttpHeaders.of(destino.isEmpty() ? Map.of()
+                    : Map.of("Location", List.of(destino)), (a,b) -> true));
+                assertEquals(ENVIO_INCERTO, assertThrows(MarketplaceAdapterException.class,
+                    () -> WorkanaClientSupport.verificarEnvio(config, "teste", "/messages/bid/teste/", resposta)).getType());
+            }
+            when(resposta.headers()).thenReturn(HttpHeaders.of(Map.of("Location", List.of("/inbox/teste/worker")), (a,b) -> true));
+            WorkanaClientSupport.verificarEnvio(config, "teste", "/messages/bid/teste/", resposta);
+            assertEquals(ENVIO_INCERTO, assertThrows(MarketplaceAdapterException.class,
+                () -> WorkanaClientSupport.verificarEnvio(config, "teste", "/inbox/teste/worker", resposta)).getType());
+        }
+    }
+
+    @Test
     void diferenciaLoginTimeoutEFalhaDoFormulario() throws Exception {
         var config = new WorkanaConfig();
         var mapper = new ObjectMapper();

@@ -6,7 +6,9 @@ import com.freelasatende.config.WorkanaConfig;
 import com.freelasatende.model.enums.PlataformaFreela;
 import org.jsoup.Jsoup;
 
+import java.net.URI;
 import java.net.URLEncoder;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,6 +20,29 @@ import java.util.Map;
 final class WorkanaClientSupport {
 
     private WorkanaClientSupport() {
+    }
+
+    static void verificarEnvio(WorkanaConfig config, String slug, String formulario, HttpResponse<String> resposta) {
+        RespostaEnvio.verificar(PlataformaFreela.WORKANA, resposta, true);
+        if (resposta.statusCode() != 302 && resposta.statusCode() != 303) return;
+        String location = resposta.headers() == null ? "" : resposta.headers().firstValue("Location").orElse("");
+        if (!location.isBlank() && resposta.uri() != null && slug != null && !slug.isBlank()
+                && !config.getWorkerSlug().isBlank()) {
+            try {
+                URI destino = resposta.uri().resolve(location);
+                String caminho = destino.getPath();
+                if (caminho == null || caminho.equals(resposta.uri().getPath())
+                        || caminho.equals(URI.create(formulario).getPath())) throw FalhaDePost.incerto(PlataformaFreela.WORKANA);
+                String conversa = encodePathSegment(slug) + "/" + encodePathSegment(config.getWorkerSlug());
+                for (String rota : List.of("/inbox/", "/messages/index/")) {
+                    URI esperada = URI.create(config.getUrlBase() + rota + conversa);
+                    if (esperada.equals(destino)) return;
+                }
+            } catch (IllegalArgumentException invalida) {
+                // Location malformado não confirma o envio.
+            }
+        }
+        throw FalhaDePost.incerto(PlataformaFreela.WORKANA);
     }
 
     static Map<String, String> carregarCookies(WorkanaConfig config, ObjectMapper objectMapper) {

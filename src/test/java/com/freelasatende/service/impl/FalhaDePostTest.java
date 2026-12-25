@@ -65,6 +65,9 @@ class FalhaDePostTest {
         var http = mock(HttpClient.class);
         ReflectionTestUtils.setField(freelancer, "httpClient", http);
         ReflectionTestUtils.setField(upwork, "httpClient", http);
+        var proposta = new UpworkProposalClient(new UpworkConfig(), new ObjectMapper(), upwork);
+        ReflectionTestUtils.setField(proposta, "httpClient", http);
+        String mutation = (String) ReflectionTestUtils.getField(UpworkProposalClient.class, "MUTATION");
         when(http.followRedirects()).thenReturn(HttpClient.Redirect.NORMAL);
         assertEquals(HttpClient.Redirect.NEVER, RespostaEnvio.semRedirecionamento(http).followRedirects());
         when(http.followRedirects()).thenReturn(HttpClient.Redirect.NEVER);
@@ -74,6 +77,9 @@ class FalhaDePostTest {
         for (String destino : List.of("https://indisponivel.invalid/", "/ab/account-security/login")) {
             when(resposta.headers()).thenReturn(HttpHeaders.of(Map.of("Location", List.of(destino)), (k,v) -> true));
             var esperado = destino.endsWith("login") ? FALHA_AUTENTICACAO : ENVIO_INCERTO;
+            assertEquals(esperado, assertThrows(MarketplaceAdapterException.class,
+                () -> ReflectionTestUtils.invokeMethod(proposta, "gql", "submitProposal", mutation,
+                    Map.of(), Map.of(), "teste", "org")).getType());
             assertEquals(esperado, assertThrows(MarketplaceAdapterException.class,
                 () -> freelancer.enviarMensagemConversa(1L, "Ola")).getType());
             assertEquals(esperado, assertThrows(MarketplaceAdapterException.class,
@@ -85,7 +91,7 @@ class FalhaDePostTest {
         when(resposta.body()).thenReturn("<form action='/login'><input type='password'></form>");
         assertEquals(FALHA_AUTENTICACAO, assertThrows(MarketplaceAdapterException.class,
             () -> freelancer.enviarMensagemConversa(1L, "Ola")).getType());
-        verify(http, times(5)).send(any(), any());
+        verify(http, times(7)).send(any(), any());
     }
 
     @Test
