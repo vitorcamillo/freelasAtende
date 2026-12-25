@@ -1,7 +1,9 @@
 # IA Provider
 ia:
   provider: ${IA_PROVIDER:openai}
-  api-key: ${ANTHROPIC_AUTH_TOKEN:${IA_API_KEY:${OPENAI_API_KEY:}}}
+  chave-principal: ${IA_API_KEY:}
+  chave-openai: ${OPENAI_API_KEY:}
+  chave-anthropic: ${ANTHROPIC_AUTH_TOKEN:}
   base-url: ${IA_BASE_URL:https://api.openai.com/v1}
   model: ${IA_MODEL:openrouter/free}
   max-retries: ${IA_MAX_RETRIES:3}

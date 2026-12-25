@@ -17,7 +17,7 @@ public class FreelancerConfig {
     private String userAgent = DEFAULT_USER_AGENT;
     private String cookiesArquivo = "data/freelancer-cookies.json";
     private String oauthToken;
-    private long bidderId;
+    private Long bidderId;
     private String workerSlug;
     private String discoveryQuery = "user_role=freelancer&job_category=web-mobile-software-dev&sort=date&per_page=20";
     private int maxProjetos = 20;
@@ -56,7 +56,7 @@ public class FreelancerConfig {
     }
 
     public long getBidderId() {
-        return bidderId;
+        return bidderId == null ? 0L : bidderId;
     }
 
     public String getEmail() {

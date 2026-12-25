@@ -23,7 +23,24 @@ public class IaConfig {
 
     private String provider = "openai";
     private String apiKey;
-    private String baseUrl = "https://api.openai.com/v1";
+    private String chavePrincipal;
+    private String chaveOpenai;
+    private String chaveAnthropic;
+    private String baseUrl;
+
+    public String getApiKey() {
+        // Propriedade direta vazia desativa a chave nos testes.
+        if (apiKey != null) return apiKey;
+        // Mesma ordem de sempre; so que variavel vazia nao esconde a seguinte.
+        if (chaveAnthropic != null && !chaveAnthropic.isBlank()) return chaveAnthropic;
+        if (chavePrincipal != null && !chavePrincipal.isBlank()) return chavePrincipal;
+        return chaveOpenai == null || chaveOpenai.isBlank() ? "" : chaveOpenai;
+    }
+
+    public String getBaseUrl() {
+        return baseUrl == null || baseUrl.isBlank() ? "https://api.openai.com/v1" : baseUrl;
+    }
+
     private String model = "openrouter/free";
     private int maxRetries = 3;
     private int timeout = 60;

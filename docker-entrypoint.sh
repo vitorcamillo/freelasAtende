@@ -1,32 +1,47 @@
 #!/usr/bin/env sh
 set -eu
 
-# Perfil do Chrome persistente: sobrevive a redeploys, preserva cookies e
-# reputacao com o Cloudflare (perfil efemero reiniciava o desafio do zero).
-mkdir -p /app/data/chrome-profiles
-rm -rf /app/profiles
-ln -s /app/data/chrome-profiles /app/profiles
-
-materialize_secret_file() {
-  var_name="$1"
-  target="$2"
-  label="$3"
-
-  value="$(printenv "$var_name" || true)"
+materialize_secret_file() (
+  umask 077
+  value="$(printenv "$1" || true)"
   if [ -z "$value" ]; then
-    if [ ! -f "$target" ]; then
-      echo "[entrypoint] $label nao informado em $var_name e arquivo ausente: $target"
+    if [ ! -f "$2" ]; then
+      echo "[entrypoint] $3 nao informado em $1 e arquivo ausente: $2"
     fi
     return 0
   fi
 
-  mkdir -p "$(dirname "$target")"
-  tmp="${target}.tmp"
-  printf '%s' "$value" | base64 -d > "$tmp"
-  mv "$tmp" "$target"
-  chmod 600 "$target"
-  echo "[entrypoint] $label carregado em $target"
-}
+  mkdir -p "$(dirname "$2")"
+  tmp="$(mktemp "$2.tmp.XXXXXX")"
+  trap 'rm -f "$tmp"' EXIT
+  printf '%s' "$value" | base64 -d > "$tmp" || return 1
+  persistir_origem "$tmp" "$2"
+)
+
+persistir_origem() (
+  origem="$2.origem.sha256"
+  hash="$(printf '%s' "$value" | sha256sum)"
+  hash="${hash%% *}"
+  instalar=sim
+  if [ -f "$2" ]; then
+    chmod 600 "$2"
+    if [ ! -f "$origem" ]; then
+      # Primeiro deploy com hash: a sessao local pode ser mais recente.
+      instalar=nao
+    elif [ "$(cat "$origem")" = "$hash" ]; then
+      chmod 600 "$origem"
+      return 0
+    fi
+  fi
+  marca="$(mktemp "$origem.tmp.XXXXXX")"
+  trap 'rm -f "$marca"' EXIT
+  echo "$hash" > "$marca"
+  if [ "$instalar" = sim ]; then
+    chmod 600 "$1"
+    mv "$1" "$2"
+  fi
+  mv "$marca" "$origem"
+)
 
 append_codex_account_home() {
   home="$1"
@@ -37,22 +52,40 @@ append_codex_account_home() {
   fi
 }
 
-materialize_codex_bundle() {
-  var_name="$1"
-  target_dir="$2"
-  value="$(printenv "$var_name" || true)"
-  if [ -z "$value" ]; then
-    return 0
-  fi
+materialize_codex_bundle() (
+  umask 077
+  value="$(printenv "$1" || true)"
+  [ -n "$value" ] || return 0
 
-  mkdir -p "$target_dir"
-  tmp="$(mktemp)"
-  printf '%s' "$value" | base64 -d > "$tmp"
-  tar -xzf "$tmp" -C "$target_dir"
-  rm -f "$tmp"
-  find "$target_dir/accounts" -name auth.json -type f -exec chmod 600 {} \; 2>/dev/null || true
-  echo "[entrypoint] Codex auth bundle carregado em $target_dir/accounts"
-}
+  mkdir -p "$2"
+  staging="$(mktemp -d "$2/.bundle.XXXXXX")"
+  trap 'rm -rf "$staging"' EXIT
+  printf '%s' "$value" | base64 -d > "$staging/bundle.gz" || return 1
+  tar -xzf "$staging/bundle.gz" -C "$staging" --no-same-permissions || return 1
+  for arquivo in "$staging"/accounts/*/auth.json; do
+    [ -f "$arquivo" ] || continue
+    # Uma conta individual tem precedencia e usa a mesma marca de origem.
+    conta="$(basename "$(dirname "$arquivo")")"
+    case "$conta" in
+      [1-5]) if [ -n "$(printenv "CODEX_AUTH_JSON_B64_$conta" || true)" ]; then continue; fi ;;
+    esac
+    destino="$2/${arquivo#"$staging"/}"
+    mkdir -p "$(dirname "$destino")"
+    persistir_origem "$arquivo" "$destino"
+  done
+  # Demais arquivos das contas (ex.: config.toml) entram so quando faltam.
+  if [ -d "$staging/accounts" ]; then
+    rm -f "$staging"/accounts/*/auth.json
+    mkdir -p "$2/accounts"
+    cp -Rn "$staging/accounts/." "$2/accounts/" || true
+  fi
+)
+
+# Perfil do Chrome persistente: sobrevive a redeploys, preserva cookies e
+# reputacao com o Cloudflare (perfil efemero reiniciava o desafio do zero).
+mkdir -p /app/data/chrome-profiles
+rm -rf /app/profiles
+ln -s /app/data/chrome-profiles /app/profiles
 
 CODEX_HOME_BASE="${CODEX_HOME:-/var/lib/codex}"
 materialize_codex_bundle "CODEX_AUTH_JSON_B64_BUNDLE" "$CODEX_HOME_BASE"

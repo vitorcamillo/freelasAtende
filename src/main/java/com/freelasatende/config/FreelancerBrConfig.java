@@ -39,7 +39,7 @@ public class FreelancerBrConfig {
     private String senha = "";
     /** Credenciais OAuth da conta global (mesma usada no freelancer.com) para o envio via API. */
     private String oauthToken = "";
-    private long bidderId;
+    private Long bidderId;
 
     public String getUrlBase() {
         if (urlBase == null || urlBase.isBlank()) {
@@ -90,7 +90,7 @@ public class FreelancerBrConfig {
     }
 
     public long getBidderId() {
-        return bidderId;
+        return bidderId == null ? 0L : bidderId;
     }
 
     public int getMaxProjetos() {

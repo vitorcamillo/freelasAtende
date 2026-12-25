@@ -3,9 +3,9 @@ import argparse
 import base64
 import json
 import os
-import stat
 import sys
 import tempfile
+from urllib.parse import urlsplit
 
 
 def _chrome_major() -> str:
@@ -37,21 +37,16 @@ def salvar_cookie_jar(caminho, cookies):
 
     O Laravel do Freelancer.com.br rotaciona a sessao a cada resposta; uma
     escrita truncada (kill no meio ou dois processos simultaneos) perde a
-    sessao inteira. Preserva o modo do arquivo original quando ele existe.
+    sessao inteira.
     """
     diretorio = os.path.dirname(os.path.abspath(caminho)) or "."
-    try:
-        modo_original = stat.S_IMODE(os.stat(caminho).st_mode)
-    except OSError:
-        modo_original = None
     fd, tmp = tempfile.mkstemp(dir=diretorio, prefix=".cookie-jar-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(cookies, fh, ensure_ascii=False)
             fh.flush()
             os.fsync(fh.fileno())
-        if modo_original is not None:
-            os.chmod(tmp, modo_original)
+        os.chmod(tmp, 0o600)
         os.replace(tmp, caminho)
     except Exception:
         try:
@@ -59,6 +54,10 @@ def salvar_cookie_jar(caminho, cookies):
         except OSError:
             pass
         raise
+
+
+# Codigos do curl que so ocorrem antes de o pedido sair: DNS, conexao e handshake TLS.
+CURL_ANTES_DO_ENVIO = {5, 6, 7, 35}
 
 
 def main():
@@ -88,6 +87,9 @@ def main():
     # sem curl_cffi instalado e sem rede.
     from curl_cffi import requests
 
+    pedido_emitido = False
+    # Seguindo redirect, a falha de conexao pode ser do salto seguinte, com o POST ja recebido.
+    codigo_conclusivo = args.no_redirect or args.method.upper() == "GET"
     try:
         with open(args.cookie_file, "r", encoding="utf-8") as fh:
             cookies = json.load(fh)
@@ -110,6 +112,7 @@ def main():
         method = args.method.upper()
         data = sys.stdin.buffer.read()
         allow_redirects = not args.no_redirect
+        pedido_emitido = True
         if method == "GET":
             headers.update({
                 "Upgrade-Insecure-Requests": "1",
@@ -151,25 +154,40 @@ def main():
             # O Laravel do Freelancer.com.br ROTACIONA o cookie de sessao a cada
             # resposta. Sem regravar, a sessao morre no Max-Age original (30 min)
             # e o sistema volta a pedir login manual.
-            atualizados = dict(cookies)
-            for name in session.cookies.keys():
-                valor = session.cookies.get(name)
-                if valor:
-                    atualizados[name] = valor
-            if atualizados != cookies:
-                salvar_cookie_jar(args.cookie_jar_out, atualizados)
+            try:
+                atualizados = dict(cookies)
+                # Host do pedido, nao o --cookie-domain: cookie so de "www" tambem e da sessao.
+                host = (urlsplit(args.url).hostname or "").lower()
+                caminho = urlsplit(args.url).path or "/"
+                for cookie in session.cookies.jar:
+                    dominio = cookie.domain.lstrip(".").lower()
+                    if dominio and host != dominio and not host.endswith("." + dominio):
+                        continue
+                    raiz = (cookie.path or "/").rstrip("/") + "/"
+                    if caminho != cookie.path and not caminho.startswith(raiz):
+                        continue
+                    if cookie.value and cookie.value != cookies.get(cookie.name):
+                        atualizados[cookie.name] = cookie.value
+                if atualizados != cookies:
+                    salvar_cookie_jar(args.cookie_jar_out, atualizados)
+            except Exception:
+                print("Falha ao persistir cookies da resposta.", file=sys.stderr)
 
         body = response.content or b""
         print(json.dumps({
             "status": response.status_code,
             "url": str(response.url),
+            "location": response.headers.get("location") or "",
             "body_base64": base64.b64encode(body).decode("ascii"),
         }))
         return 0
     except Exception as exc:
         print(json.dumps({
             "status": 0,
-            "error": f"{type(exc).__name__}: {exc}",
+            "error": type(exc).__name__,
+            "antes_do_envio": not pedido_emitido or (
+                codigo_conclusivo and getattr(exc, "code", None) in CURL_ANTES_DO_ENVIO
+            ),
             "body_base64": "",
         }))
         return 2
