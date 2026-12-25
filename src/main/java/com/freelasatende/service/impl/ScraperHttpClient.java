@@ -20,7 +20,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.TimeoutException;
+import com.freelasatende.model.enums.PlataformaFreela;
+
+import static com.freelasatende.model.enums.PlataformaFreela.FREELAS_99;
 
 class ScraperHttpClient {
 
@@ -69,7 +71,7 @@ class ScraperHttpClient {
             .GET()
             .build();
 
-        HttpResponse<String> response = getHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = enviar(request);
         if (response.statusCode() >= 400) {
             ChromeResponse chrome = requestViaChrome(
                 "GET",
@@ -105,7 +107,7 @@ class ScraperHttpClient {
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build();
 
-        HttpResponse<String> response = getHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = enviar(request);
         if (response.statusCode() >= 400
             && isCloudflareChallenge(response.statusCode(), response.headers(), response.body())) {
             ChromeResponse chrome = requestViaChrome(
@@ -116,7 +118,7 @@ class ScraperHttpClient {
                 "text/plain,*/*;q=0.01",
                 "application/json"
             );
-            return new SimpleStringHttpResponse(chrome.statusCode(), chrome.body(), URI.create(url));
+            return new SimpleStringHttpResponse(chrome);
         }
         return response;
     }
@@ -137,7 +139,7 @@ class ScraperHttpClient {
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build();
 
-        HttpResponse<String> response = getHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = enviar(request);
         if (response.statusCode() >= 400
             && isCloudflareChallenge(response.statusCode(), response.headers(), response.body())) {
             ChromeResponse chrome = requestViaChrome(
@@ -148,7 +150,7 @@ class ScraperHttpClient {
                 "text/plain,*/*;q=0.01",
                 "application/x-www-form-urlencoded; charset=UTF-8"
             );
-            return new SimpleStringHttpResponse(chrome.statusCode(), chrome.body(), URI.create(url));
+            return new SimpleStringHttpResponse(chrome);
         }
         return response;
     }
@@ -168,7 +170,7 @@ class ScraperHttpClient {
             .POST(HttpRequest.BodyPublishers.noBody())
             .build();
 
-        HttpResponse<String> response = getHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = enviar(request);
         if (response.statusCode() >= 400
             && isCloudflareChallenge(response.statusCode(), response.headers(), response.body())) {
             ChromeResponse chrome = requestViaChrome(
@@ -179,7 +181,7 @@ class ScraperHttpClient {
                 "text/plain,*/*;q=0.01",
                 ""
             );
-            return new SimpleStringHttpResponse(chrome.statusCode(), chrome.body(), URI.create(url));
+            return new SimpleStringHttpResponse(chrome);
         }
         return response;
     }
@@ -197,7 +199,7 @@ class ScraperHttpClient {
             .GET()
             .build();
 
-        HttpResponse<String> response = getHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = enviar(request);
         String body = response.body();
         if (response.statusCode() >= 400) {
             ChromeResponse chrome = requestViaChrome(
@@ -267,21 +269,37 @@ class ScraperHttpClient {
             command.add(contentType);
         }
 
-        String output;
+        boolean post = "POST".equals(method);
         try {
-            output = PythonHttpProcess.run(command, body, TIMEOUT_CHROME);
-        } catch (TimeoutException e) {
-            throw new IllegalStateException("Timeout no cliente Chrome HTTP", e);
+            String output = PythonHttpProcess.run(command, body, TIMEOUT_CHROME);
+            JsonNode root = objectMapper.readTree(output);
+            int status = root.path("status").asInt();
+            if (status <= 0 || root.hasNonNull("error")) {
+                throw FalhaDePost.processo(FREELAS_99, post, root.path("antes_do_envio").isBoolean()
+                    && root.path("antes_do_envio").booleanValue());
+            }
+            String decoded = new String(Base64.getDecoder().decode(root.required("body_base64").textValue()),
+                StandardCharsets.UTF_8);
+            return new ChromeResponse(status, decoded, URI.create(root.path("url").asText(url)),
+                root.path("location").asText(""));
+        } catch (MarketplaceAdapterException e) {
+            throw e;
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            boolean naoIniciou = e instanceof java.io.IOException && e.getMessage() != null
+                && e.getMessage().startsWith("Cannot run program ");
+            throw FalhaDePost.processo(FREELAS_99, post, naoIniciou);
         }
+    }
 
-        JsonNode root = objectMapper.readTree(output);
-        if (root.hasNonNull("error")) {
-            throw new IllegalStateException(root.path("error").asText());
+    private HttpResponse<String> enviar(HttpRequest request) {
+        boolean post = "POST".equals(request.method());
+        try {
+            HttpClient client = post ? RespostaEnvio.semRedirecionamento(getHttpClient()) : getHttpClient();
+            return client.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (Exception e) {
+            throw FalhaDePost.transporte(FREELAS_99, post, e);
         }
-
-        String bodyBase64 = root.path("body_base64").asText("");
-        String responseBody = new String(Base64.getDecoder().decode(bodyBase64), StandardCharsets.UTF_8);
-        return new ChromeResponse(root.path("status").asInt(), responseBody);
     }
 
     /**
@@ -309,7 +327,7 @@ class ScraperHttpClient {
             || body.contains("Just a moment");
     }
 
-    private record ChromeResponse(int statusCode, String body) {
+    private record ChromeResponse(int statusCode, String body, URI uri, String location) {
     }
 
     private static final class SimpleStringHttpResponse implements HttpResponse<String> {
@@ -317,10 +335,13 @@ class ScraperHttpClient {
         private final String body;
         private final URI uri;
 
-        private SimpleStringHttpResponse(int statusCode, String body, URI uri) {
-            this.statusCode = statusCode;
-            this.body = body;
-            this.uri = uri;
+        private final String location;
+
+        private SimpleStringHttpResponse(ChromeResponse chrome) {
+            this.statusCode = chrome.statusCode();
+            this.body = chrome.body();
+            this.uri = chrome.uri();
+            this.location = chrome.location();
         }
 
         @Override
@@ -340,7 +361,7 @@ class ScraperHttpClient {
 
         @Override
         public HttpHeaders headers() {
-            return HttpHeaders.of(Map.of(), (name, value) -> true);
+            return HttpHeaders.of(location.isBlank() ? Map.of() : Map.of("Location", List.of(location)), (name, value) -> true);
         }
 
         @Override
@@ -362,5 +383,47 @@ class ScraperHttpClient {
         public HttpClient.Version version() {
             return HttpClient.Version.HTTP_2;
         }
+    }
+}
+
+final class RespostaEnvio {
+    private static final HttpClient SEM_REDIRECT = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(30)).followRedirects(HttpClient.Redirect.NEVER).build();
+
+    private RespostaEnvio() {}
+
+    static HttpClient semRedirecionamento(HttpClient client) {
+        return client.followRedirects() == HttpClient.Redirect.NORMAL ? SEM_REDIRECT : client;
+    }
+
+    static void verificar(PlataformaFreela plataforma, HttpResponse<String> resposta, boolean post) {
+        if (resposta == null) throw FalhaDePost.processo(plataforma, post, false);
+        int status = resposta.statusCode();
+        String destino = resposta.headers() == null ? "" : resposta.headers().firstValue("Location").orElse("");
+        String corpo = resposta.body();
+        if (status == 401 || login(destino) || login(String.valueOf(resposta.uri())) || paginaLogin(corpo, post)
+            || (status == 403 && (plataforma != PlataformaFreela.WORKANA
+                || WorkanaErrorClassifier.tipoErroEnvio(resposta) == MarketplaceAdapterErrorType.FALHA_AUTENTICACAO))) {
+            throw new MarketplaceAdapterException(plataforma, MarketplaceAdapterErrorType.FALHA_AUTENTICACAO,
+                "Sessao expirada em " + plataforma);
+        }
+        if (post && status != 302 && status != 303) FalhaDePost.verificarStatus(plataforma, status);
+        if (!post && status >= 500) throw FalhaDePost.processo(plataforma, false, true);
+    }
+
+    private static boolean login(String url) {
+        return url.split("[?#]", 2)[0].matches("(?i)(?:.*/)?(?:login|sign-in|signin|entrar|desafio|challenge|challenge-platform)(?:[/.].*)?");
+    }
+
+    /**
+     * Pagina lida antes do envio so conta pelo titulo: a Cloudflare injeta "challenge-platform" em
+     * paginas normais, e uma pagina logada pode trazer um formulario de senha escondido.
+     */
+    private static boolean paginaLogin(String corpo, boolean post) {
+        if (corpo == null || !corpo.contains("<")) return false;
+        var doc = org.jsoup.Jsoup.parse(corpo);
+        if (doc.title().matches("(?i)(login|entrar|sign in|just a moment)(\\b.*)")) return true;
+        return post && (doc.selectFirst("input[type=password], form#login, form#login-form") != null
+            || doc.select("form[action]").stream().anyMatch(form -> login(form.attr("action"))));
     }
 }

@@ -1,5 +1,6 @@
 package com.freelasatende.service.impl;
 
+import com.freelasatende.util.RedatorSegredos;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.freelasatende.config.WorkanaConfig;
@@ -83,6 +84,7 @@ class WorkanaClient {
         }
 
         String slug = projectSlug.trim();
+        boolean post = false;
         try {
             WorkanaPermissaoContato permissao = WorkanaPermissionClient.consultar(
                 client(), config, objectMapper, slug, cookies
@@ -109,13 +111,14 @@ class WorkanaClient {
                     .GET()
                     .build()
             );
+            RespostaEnvio.verificar(PlataformaFreela.WORKANA, formResponse, false);
             if (formResponse.statusCode() >= 400) {
                 MarketplaceAdapterErrorType tipoErro = tipoErroEnvio(formResponse);
                 throw new MarketplaceAdapterException(
                     PlataformaFreela.WORKANA,
                     tipoErro,
                     "Workana form de pergunta retornou HTTP " + formResponse.statusCode()
-                        + ": " + resumirResposta(formResponse.body())
+                        + ": " + RedatorSegredos.mascarar(resumirResposta(formResponse.body()))
                 );
             }
 
@@ -145,7 +148,11 @@ class WorkanaClient {
             if (!form.csrfHeaderName().isBlank() && !form.csrfHeaderValue().isBlank()) {
                 postBuilder.header(form.csrfHeaderName(), form.csrfHeaderValue());
             }
-            HttpResponse<String> response = enviar(postBuilder.build());
+            HttpRequest request = postBuilder.build();
+            post = true;
+            HttpResponse<String> response = RespostaEnvio.semRedirecionamento(client())
+                .send(request, HttpResponse.BodyHandlers.ofString());
+            RespostaEnvio.verificar(PlataformaFreela.WORKANA, response, true);
 
             if (response.statusCode() < 200 || response.statusCode() >= 400) {
                 MarketplaceAdapterErrorType tipoErro = tipoErroEnvio(response);
@@ -153,20 +160,14 @@ class WorkanaClient {
                     PlataformaFreela.WORKANA,
                     tipoErro,
                     "Workana envio de pergunta retornou HTTP " + response.statusCode()
-                        + " em " + form.actionUrl()
-                        + ": " + resumirResposta(response.body())
+                        + ": " + RedatorSegredos.mascarar(resumirResposta(response.body()))
                 );
             }
             return true;
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
-            throw new MarketplaceAdapterException(
-                PlataformaFreela.WORKANA,
-                MarketplaceAdapterErrorType.FALHA_REDE,
-                "Falha ao enviar pergunta Workana",
-                e
-            );
+            throw FalhaDePost.transporte(PlataformaFreela.WORKANA, post, e);
         }
     }
 
@@ -243,6 +244,7 @@ class WorkanaClient {
         }
         WorkanaConversaContext contexto = contexto(conversaId);
         Map<String, String> cookies = carregarCookies(config, objectMapper);
+        boolean post = false;
         try {
             HttpResponse<String> formResponse = buscarPaginaMensagens(conversaId, contexto, cookies);
             JsonNode messageIndexData = extrairMessageIndexData(formResponse.body());
@@ -264,15 +266,18 @@ class WorkanaClient {
             if (!form.csrfHeaderName().isBlank() && !form.csrfHeaderValue().isBlank()) {
                 postBuilder.header(form.csrfHeaderName(), form.csrfHeaderValue());
             }
-            HttpResponse<String> response = enviar(postBuilder.build());
+            HttpRequest request = postBuilder.build();
+            post = true;
+            HttpResponse<String> response = RespostaEnvio.semRedirecionamento(client())
+                .send(request, HttpResponse.BodyHandlers.ofString());
+            RespostaEnvio.verificar(PlataformaFreela.WORKANA, response, true);
             if (response.statusCode() < 200 || response.statusCode() >= 400) {
                 MarketplaceAdapterErrorType tipoErro = tipoErroEnvio(response);
                 throw new MarketplaceAdapterException(
                     PlataformaFreela.WORKANA,
                     tipoErro,
                     "Workana envio de mensagem retornou HTTP " + response.statusCode()
-                        + " em " + form.actionUrl()
-                        + ": " + resumirResposta(response.body())
+                        + ": " + RedatorSegredos.mascarar(resumirResposta(response.body()))
                 );
             }
             return MensagemConversa.builder()
@@ -290,12 +295,7 @@ class WorkanaClient {
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
-            throw new MarketplaceAdapterException(
-                PlataformaFreela.WORKANA,
-                MarketplaceAdapterErrorType.FALHA_ENVIO,
-                "Falha ao enviar mensagem Workana",
-                e
-            );
+            throw FalhaDePost.transporte(PlataformaFreela.WORKANA, post, e);
         }
     }
 
@@ -361,6 +361,7 @@ class WorkanaClient {
                     .GET()
                     .build()
             );
+            RespostaEnvio.verificar(PlataformaFreela.WORKANA, ultimaResposta, false);
             if (ultimaResposta.statusCode() < 400) {
                 return ultimaResposta;
             }

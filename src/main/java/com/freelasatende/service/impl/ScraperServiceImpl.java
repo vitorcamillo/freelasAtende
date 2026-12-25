@@ -19,6 +19,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+import static com.freelasatende.model.enums.PlataformaFreela.FREELAS_99;
 import java.net.http.HttpResponse;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -193,6 +196,7 @@ public class ScraperServiceImpl implements ScraperService {
 
     @Override
     public boolean enviarPergunta(Long projetoId, String mensagem) {
+        boolean post = false;
         try {
             String url = urlBase() + "/services/project/enviarPerguntaParaCliente/" + projetoId;
 
@@ -203,21 +207,24 @@ public class ScraperServiceImpl implements ScraperService {
                 "confirmarAcao", false
             ));
 
+            post = true;
             HttpResponse<String> response = fazerPostJson(url, body, refererProjects());
-            boolean enviada = response.statusCode() >= 200 && response.statusCode() < 400;
+            boolean enviada = respostaSucesso(response);
             if (enviada) {
                 log.debug("Pergunta enviada para projeto {}", projetoId);
             }
             return enviada;
 
+        } catch (MarketplaceAdapterException e) {
+            throw e;
         } catch (Exception e) {
-            log.error("Erro ao enviar pergunta para projeto {}: {}", projetoId, e.getMessage());
-            return false;
+            throw FalhaDePost.transporte(FREELAS_99, post, e);
         }
     }
 
     @Override
     public Proposta enviarProposta(Projeto projeto, Proposta proposta) {
+        boolean post = false;
         try {
             if (projeto == null || projeto.getId() == null || proposta == null) {
                 return null;
@@ -227,7 +234,7 @@ public class ScraperServiceImpl implements ScraperService {
             Map<String, Object> payload = new HashMap<>();
             payload.put("idProjeto", String.valueOf(projeto.getId()));
             payload.put("isAdmin", false);
-            payload.put("oferta", proposta.getValorProposto() != null ? proposta.getValorProposto().setScale(2).toPlainString() : "0.00");
+            payload.put("oferta", proposta.getValorProposto() != null ? proposta.getValorProposto().setScale(2, RoundingMode.HALF_UP).toPlainString() : "0.00");
             payload.put("oferta_htmlid", "oferta");
             payload.put("duracaoEstimada", 1);
             payload.put("duracaoEstimada_htmlid", "duracao-estimada");
@@ -241,7 +248,9 @@ public class ScraperServiceImpl implements ScraperService {
                 : 0);
             payload.put("confirmarAcao", false);
 
-            HttpResponse<String> response = fazerPostJson(url, objectMapper.writeValueAsString(payload), refererProjetoBid(projeto));
+            String body = objectMapper.writeValueAsString(payload);
+            post = true;
+            HttpResponse<String> response = fazerPostJson(url, body, refererProjetoBid(projeto));
             if (!respostaSucesso(response)) {
                 log.error("Falha HTTP ao enviar proposta para projeto {}: status {}",
                     projeto.getId(),
@@ -253,21 +262,25 @@ public class ScraperServiceImpl implements ScraperService {
             proposta.setFoiMinha(true);
             proposta.setDataProposta(LocalDateTime.now());
             return proposta;
+        } catch (MarketplaceAdapterException e) {
+            throw e;
         } catch (Exception e) {
-            log.error("Erro ao enviar proposta para projeto {}: {}", projeto != null ? projeto.getId() : null, e.getMessage());
-            return null;
+            throw FalhaDePost.transporte(FREELAS_99, post, e);
         }
     }
 
     @Override
     public boolean cancelarProposta(Long projetoId) {
+        boolean post = false;
         try {
             String url = urlBase() + "/services/project/cancelarProposta?idProjeto=" + projetoId;
+            post = true;
             HttpResponse<String> response = fazerPostSemBody(url, refererProjects());
-            return response.statusCode() >= 200 && response.statusCode() < 400;
+            return respostaSucesso(response);
+        } catch (MarketplaceAdapterException e) {
+            throw e;
         } catch (Exception e) {
-            log.error("Erro ao cancelar proposta {}: {}", projetoId, e.getMessage());
-            return false;
+            throw FalhaDePost.transporte(FREELAS_99, post, e);
         }
     }
 
@@ -293,6 +306,7 @@ public class ScraperServiceImpl implements ScraperService {
 
     @Override
     public MensagemConversa enviarMensagemConversa(Long conversaId, String texto) {
+        boolean post = false;
         try {
             String url = urlBase() + "/services/user/enviarMensagemConversa";
             String body = FreelasApiUtils.encodeDoubleFormData(objectMapper, Map.of(
@@ -300,6 +314,7 @@ public class ScraperServiceImpl implements ScraperService {
                 "texto", texto
             ));
 
+            post = true;
             HttpResponse<String> response = fazerPostForm(
                 url,
                 body,
@@ -315,8 +330,7 @@ public class ScraperServiceImpl implements ScraperService {
             JsonNode root = FreelasApiUtils.decodeUrlEncodedJson(objectMapper, response.body());
             long mensagemId = root.path("result").path("id").asLong(0L);
             if (mensagemId <= 0) {
-                log.error("Resposta de envio de conversa {} sem id de mensagem válido", conversaId);
-                return null;
+                throw FalhaDePost.incerto(FREELAS_99);
             }
             return MensagemConversa.builder()
                 .id(mensagemId)
@@ -326,14 +340,16 @@ public class ScraperServiceImpl implements ScraperService {
                 .enviadaPorMim(true)
                 .visualizada(true)
                 .build();
+        } catch (MarketplaceAdapterException e) {
+            throw e;
         } catch (Exception e) {
-            log.error("Erro ao enviar mensagem na conversa {}: {}", conversaId, e.getMessage());
-            return null;
+            throw FalhaDePost.transporte(FREELAS_99, post, e);
         }
     }
 
     private boolean respostaSucesso(HttpResponse<String> response) {
-        return response != null && response.statusCode() >= 200 && response.statusCode() < 400;
+        RespostaEnvio.verificar(FREELAS_99, response, true);
+        return response.statusCode() < 400;
     }
 
     @Override

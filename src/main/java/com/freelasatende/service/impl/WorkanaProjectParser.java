@@ -112,7 +112,7 @@ class WorkanaProjectParser {
             return valores;
         }
         java.util.regex.Matcher matcher = java.util.regex.Pattern
-            .compile("(\\d{1,3}(?:\\.\\d{3})*(?:,\\d{2})?|\\d+)")
+            .compile("((?:\\d{1,3}(?:\\.\\d{3})+|\\d+)(?:,\\d{2})?)")
             .matcher(texto);
         while (matcher.find()) {
             valores.add(new BigDecimal(matcher.group(1).replace(".", "").replace(",", ".")));

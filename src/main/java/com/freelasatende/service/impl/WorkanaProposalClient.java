@@ -40,11 +40,13 @@ class WorkanaProposalClient {
         Map<String, String> cookies = carregarCookies(config, objectMapper);
         if (cookies.isEmpty()) throw erro("Cookies Workana ausentes");
         String formUrl = config.getUrlBase() + "/messages/bid/" + encodePathSegment(slug) + "/?tab=bid";
+        boolean enviando = false;
         try {
             HttpResponse<String> pagina = client().send(HttpRequest.newBuilder().uri(URI.create(formUrl))
                 .header("User-Agent", config.getUserAgent()).header("Accept", "text/html,application/xhtml+xml")
                 .header("Cookie", construirCookieHeader(cookies)).timeout(Duration.ofSeconds(30)).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
+            RespostaEnvio.verificar(PlataformaFreela.WORKANA, pagina, false);
             if (pagina.statusCode() >= 400) throw erro("Formulario Workana retornou HTTP " + pagina.statusCode());
             Formulario form = extrairFormulario(pagina.body(), cookies);
             Map<String, String> campos = new LinkedHashMap<>(form.campos());
@@ -62,14 +64,18 @@ class WorkanaProposalClient {
                 .header("Referer", formUrl).header("Cookie", construirCookieHeader(cookies))
                 .timeout(Duration.ofSeconds(30)).POST(HttpRequest.BodyPublishers.ofString(body));
             if (!form.csrfHeader().isBlank() && !form.csrfToken().isBlank()) post.header(form.csrfHeader(), form.csrfToken());
-            HttpResponse<String> response = client().send(post.build(), HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 400) throw erro("Proposta Workana retornou HTTP " + response.statusCode()
-                + ": " + resumirResposta(response.body()));
+            HttpRequest request = post.build();
+            enviando = true;
+            HttpResponse<String> response = RespostaEnvio.semRedirecionamento(client())
+                .send(request, HttpResponse.BodyHandlers.ofString());
+            RespostaEnvio.verificar(PlataformaFreela.WORKANA, response, true);
+            if (response.statusCode() >= 400) throw new MarketplaceAdapterException(PlataformaFreela.WORKANA,
+                WorkanaErrorClassifier.tipoErroEnvio(response), "Proposta Workana retornou HTTP " + response.statusCode()
+                + ": " + com.freelasatende.util.RedatorSegredos.mascarar(resumirResposta(response.body())));
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
-            throw new MarketplaceAdapterException(PlataformaFreela.WORKANA,
-                MarketplaceAdapterErrorType.FALHA_REDE, "Falha ao enviar proposta Workana", e);
+            throw FalhaDePost.transporte(PlataformaFreela.WORKANA, enviando, e);
         }
     }
 
