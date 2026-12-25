@@ -15,7 +15,7 @@ class MarketplaceHttpContractTest {
 
         assertTrue(expandida.length() <= 100);
         assertTrue(expandida.contains("ainda esta em aberto"));
-        assertTrue(expandida.contains("Se não foi atendindo posso lhe ajudar"));
+        assertTrue(expandida.contains("Se não foi atendido posso lhe ajudar"));
         assertSame(textoNormal, MarketplaceHttpContract.mensagemInicialWorkana(textoNormal));
     }
 

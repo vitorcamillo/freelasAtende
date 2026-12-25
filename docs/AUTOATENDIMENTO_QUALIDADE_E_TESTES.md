@@ -1,6 +1,6 @@
 # Autoatendimento: qualidade, segurança e testes
 
-Objetivo: deixar o atendimento natural, útil e confiável. Em `ENSINAMENTO`, nada vai ao cliente sem revisão/ensino humano. Em `REGULAR` e `LIVRE`, a abordagem inicial curta pode sair automaticamente quando a escrita real estiver explicitamente ligada. O sistema deve evitar tom de sistema, spam, promessa indevida, contato fora da plataforma e respostas que ignorem o histórico.
+Objetivo: deixar o atendimento natural, útil e confiável. Em `ENSINAMENTO`, só a abordagem inicial curta pode sair sem revisão/ensino humano, e apenas com a escrita real ligada. Em `REGULAR` e `LIVRE`, a abordagem inicial curta pode sair automaticamente quando a escrita real estiver explicitamente ligada. O sistema deve evitar tom de sistema, spam, promessa indevida, contato fora da plataforma e respostas que ignorem o histórico.
 
 Limite ético adotado: o sistema pode soar natural e profissional, mas não deve tentar enganar a pessoa nem criar mecanismos de disfarce. A confiança vem de revisão humana, contexto, guardião e rastreabilidade.
 
@@ -53,7 +53,7 @@ Limite ético adotado: o sistema pode soar natural e profissional, mas não deve
 - Segurança: sem contato externo, sem pagamento externo, sem promessa garantida.
 - Anti-spam: repetição por projeto, conversa e fingerprint.
 - Contexto: inbox só responde quando há mensagem nova do cliente.
-- Modos: `ENSINAMENTO` trava envio direto; `REGULAR`/`LIVRE` podem enviar abordagem curta só com escrita real ligada.
+- Modos: `ENSINAMENTO` trava envio direto, menos o da abordagem inicial curta; `REGULAR`/`LIVRE` podem enviar abordagem curta só com escrita real ligada.
 - Triagem inicial: web/SaaS/blog/WordPress compativeis nao sao descartados apenas por escopo incompleto; biometria, n8n, nativo e dominio sensivel permanecem bloqueados.
 - Recuperacao: reprocessamento pontual de `IGNORADO` preserva historico e continua passando por deduplicacao e limite de conexoes.
 - Reescrita: bloqueia termos ruins, atualiza payload seguro e mantém pendente.

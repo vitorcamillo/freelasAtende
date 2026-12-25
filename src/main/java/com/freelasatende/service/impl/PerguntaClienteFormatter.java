@@ -6,7 +6,8 @@ import java.util.List;
 
 final class PerguntaClienteFormatter {
 
-    private static final int LIMITE_PERGUNTAS_QUALIFICACAO = 3;
+    /** Mesmo teto do MensagemClienteGuard: acima de 2 o proprio sistema bloqueia a mensagem. */
+    private static final int LIMITE_PERGUNTAS_QUALIFICACAO = 2;
 
     private PerguntaClienteFormatter() {
     }

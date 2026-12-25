@@ -184,7 +184,7 @@ final class TelegramOperationalContextHelper {
             .append("\n"));
 
         sb.append("\nRegras fixas:\n")
-            .append("- Nada enviado ao cliente sem aprovacao humana.\n")
+            .append("- So a abordagem inicial curta pode sair sozinha, com o envio real ligado; o resto espera aprovacao humana.\n")
             .append("- Mensagem normal sempre vira conversa com operador.\n")
             .append("- Ensino ou reescrita so ocorre depois do botao da pendencia.\n")
             .append("- Opcoes prontas ficam em botoes; comandos ficam so como legado operacional.\n")

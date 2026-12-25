@@ -68,7 +68,7 @@ const server = http.createServer(async (req, res) => {
     const json = await resp.json();
     if (!json.refresh_token) {
       res.writeHead(500).end("Sem refresh_token. Revogue o acesso e tente de novo com prompt=consent.");
-      console.error("Resposta sem refresh_token:", JSON.stringify(json));
+      console.error("Resposta sem refresh_token:", json.error || "sem codigo de erro", json.error_description || "");
       server.close();
       process.exit(1);
     }
@@ -88,6 +88,6 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(port, () => {
+server.listen(port, "localhost", () => {
   console.log(`Aguardando o retorno do Google em ${redirectUri} ...`);
 });

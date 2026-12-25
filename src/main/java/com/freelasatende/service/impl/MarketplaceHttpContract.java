@@ -11,7 +11,7 @@ final class MarketplaceHttpContract {
         if (!AtendimentoTextos.isAbordagemInicial(mensagem)) {
             return mensagem;
         }
-        return "Ola, vi seu projeto e ainda esta em aberto? Se não foi atendindo posso lhe ajudar?";
+        return "Ola, vi seu projeto e ainda esta em aberto? Se não foi atendido posso lhe ajudar?";
     }
 
     static String mensagemInicialFreelancer(String mensagem) {

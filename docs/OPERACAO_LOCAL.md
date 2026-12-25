@@ -13,7 +13,7 @@ Pelo Docker o navegador nunca conta como a propria maquina, mesmo no mesmo compu
 
 ## Modos
 
-- `ENSINAMENTO`: trava envio direto ao cliente. O sistema cria rascunhos, pede contexto e mantem a acao pendente para revisao/ensino.
+- `ENSINAMENTO`: a abordagem inicial curta ainda sai sozinha se `real.write.enabled=true`; propostas, respostas e o resto viram rascunho e ficam pendentes para revisao/ensino. Para nada sair sem voce, deixe `REAL_WRITE_ENABLED=false`.
 - `REGULAR`: opera com revisao quando houver duvida. Pode enviar a abordagem inicial curta automaticamente se `real.write.enabled=true`.
 - `LIVRE`: modo liberado. Pode enviar a abordagem inicial curta automaticamente se `real.write.enabled=true`.
 

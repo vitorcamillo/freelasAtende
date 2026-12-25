@@ -21,7 +21,7 @@ class PerguntaClienteFormatterTest {
 
         assertTrue(texto.contains("O que existe hoje no sistema legado?"));
         assertTrue(texto.contains("qual parte precisa entrar na primeira entrega?"));
-        assertTrue(texto.contains("precisa integrar com Supabase Storage?"));
+        assertFalse(texto.contains("Supabase Storage"), "a terceira pergunta faria a guarda bloquear a mensagem");
         assertFalse(texto.toLowerCase().contains("monto a proposta"));
         assertFalse(texto.toLowerCase().contains("passar uma proposta"));
         assertFalse(texto.toLowerCase().contains("prazo e valor"));

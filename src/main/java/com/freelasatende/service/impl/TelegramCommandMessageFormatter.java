@@ -31,8 +31,8 @@ final class TelegramCommandMessageFormatter {
     static String regrasOperacionais(Map<String, Object> memoria, Path manualVoz, Path regrasOperacionais) {
         String regrasAprendidas = valorObjeto(memoria.get("regrasConsolidadasPreview"));
         StringBuilder sb = new StringBuilder("Regras operacionais\n\n")
-            .append("- Nada e enviado ao cliente sem aprovacao humana.\n")
-            .append("- Telegram conversa com voce e prepara resposta; cliente so recebe apos aprovacao.\n")
+            .append("- So a abordagem inicial curta pode sair sozinha, com o envio real ligado; o resto espera sua aprovacao.\n")
+            .append("- Telegram conversa com voce e prepara resposta; essa resposta so vai ao cliente apos aprovacao.\n")
             .append("- Mensagem normal sempre vira conversa operacional.\n")
             .append("- Ensino, reescrita e decisao de pendencia ficam nos botoes.\n\n")
             .append("Memoria IA\n")
