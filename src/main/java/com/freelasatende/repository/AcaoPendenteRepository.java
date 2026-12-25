@@ -27,7 +27,7 @@ public interface AcaoPendenteRepository extends JpaRepository<AcaoPendente, Long
      * outra thread/processo ja processou a acao).
      */
     @Transactional
-    @Modifying
+    @Modifying(clearAutomatically = true)
     @Query("update AcaoPendente a set a.status = :novoStatus, a.dataAtualizacao = :agora "
         + "where a.id = :acaoId and a.status = :statusAtual")
     int transicaoAtomicaDeStatus(
@@ -37,17 +37,36 @@ public interface AcaoPendenteRepository extends JpaRepository<AcaoPendente, Long
         @Param("agora") LocalDateTime agora
     );
 
+    @Transactional
+    @Modifying(clearAutomatically = true)
+    @Query("update AcaoPendente a set a.status = com.freelasatende.model.enums.StatusAcaoPendente.PENDENTE, "
+        + "a.observacaoUsuario = :observacao, a.dataAtualizacao = :agora "
+        + "where a.id = :id and a.status = com.freelasatende.model.enums.StatusAcaoPendente.APROVADA "
+        + "and a.dataAtualizacao = :reivindicadaEm")
+    int devolverAprovada(@Param("id") Long id, @Param("reivindicadaEm") LocalDateTime reivindicadaEm,
+        @Param("observacao") String observacao, @Param("agora") LocalDateTime agora);
+
+    @Transactional
+    @Modifying(clearAutomatically = true)
+    @Query("update AcaoPendente a set a.payloadJson = :novo, a.dataAtualizacao = :agora "
+        + "where a.id = :id and a.payloadJson = :lido "
+        + "and a.status = com.freelasatende.model.enums.StatusAcaoPendente.PENDENTE")
+    int registrarTelegram(@Param("id") Long id, @Param("lido") String lido,
+        @Param("novo") String novo, @Param("agora") LocalDateTime agora);
+
     /**
      * Troca o rascunho so enquanto a acao estiver PENDENTE. Um {@code save()} da entidade
      * inteira, carregada antes de uma chamada longa a IA, regravaria PENDENTE por cima de uma
      * acao ja aprovada e enviada. Retorna 0 quando ela foi tratada no meio do caminho.
      */
     @Transactional
-    @Modifying
+    @Modifying(clearAutomatically = true)
     @Query("update AcaoPendente a set a.payloadJson = :payloadJson, a.observacaoUsuario = :observacao, "
         + "a.dataAtualizacao = :agora where a.id = :acaoId "
+        + "and (a.payloadJson = :lido or (a.payloadJson is null and :lido is null)) "
         + "and a.status = com.freelasatende.model.enums.StatusAcaoPendente.PENDENTE")
     int atualizarRascunhoPendente(
+        @Param("lido") String lido,
         @Param("acaoId") Long acaoId,
         @Param("payloadJson") String payloadJson,
         @Param("observacao") String observacao,

@@ -59,6 +59,18 @@ class AutoAtendimentoAbordagemAdiadaTest extends AutoAtendimentoServiceImplTestS
     }
 
     @Test
+    void limiteLocalEntraNaFilaEExpiraEmUmDia() {
+        when(gerenciadorConexoesService.reservarConexao()).thenReturn(false);
+        autoAtendimentoService.processarProjeto(projetoBase(id), ModoSistema.REGULAR);
+        assertEquals(List.of(id), adiados(PLATAFORMA));
+        passar(25);
+        when(gerenciadorConexoesService.reservarConexao()).thenReturn(true);
+        assertTrue(adiados(PLATAFORMA).isEmpty());
+        autoAtendimentoService.processarProjeto(projetoBase(id), ModoSistema.REGULAR);
+        verify(scraperService, times(0)).enviarPergunta(anyLong(), anyString());
+    }
+
+    @Test
     @DisplayName("Depois de um dia o projeto ja esfriou e sai da fila")
     void projetoAntigoSaiDaFila() {
         falharEnvio(MarketplaceAdapterErrorType.FALHA_REDE);

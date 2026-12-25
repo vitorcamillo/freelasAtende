@@ -285,16 +285,17 @@ class AutoAtendimentoAcaoPendenteManager {
         }
         try {
             // Sobre o payload que esta no banco: o operador pode ter reescrito o card pelo dashboard.
-            GravacaoAcaoPendente.rascunho(
-                acaoPendenteRepository,
-                acao,
-                AutoAtendimentoPayloadHelper.registrarTelegramMessageIdPayload(
-                    objectMapper,
-                    GravacaoAcaoPendente.payloadAtual(acaoPendenteRepository, acao),
-                    telegramMessageId
-                ),
-                acao.getObservacaoUsuario()
-            );
+            for (int tentativa = 0; tentativa < 3; tentativa++) {
+                String lido = GravacaoAcaoPendente.payloadAtual(acaoPendenteRepository, acao);
+                String novo = AutoAtendimentoPayloadHelper.registrarTelegramMessageIdPayload(
+                    objectMapper, lido, telegramMessageId);
+                if (acaoPendenteRepository.registrarTelegram(acao.getId(), lido, novo, LocalDateTime.now()) > 0) {
+                    acao.setPayloadJson(novo);
+                    return;
+                }
+                if (acaoPendenteRepository.buscarStatus(acao.getId()) != StatusAcaoPendente.PENDENTE) return;
+            }
+            log.warn("Conflito ao registrar message_id Telegram da acao {}", acao.getId());
         } catch (Exception e) {
             log.debug("Nao foi possivel registrar message_id Telegram da acao {}: {}", acao.getId(), e.getMessage());
         }

@@ -19,7 +19,8 @@ public final class RedatorSegredos {
     private static final String MASCARA = "***";
 
     private static final String[] TERMOS_SENSIVEIS = {
-        "token", "senha", "password", "secret", "cookie", "authorization", "apikey", "api_key", "api-key"
+        "token", "senha", "password", "secret", "cookie", "authorization", "apikey", "api_key", "api-key",
+        "sgcn", "session", "getafree_auth_hash", "cf_clearance", "phpsessid"
     };
 
     /**

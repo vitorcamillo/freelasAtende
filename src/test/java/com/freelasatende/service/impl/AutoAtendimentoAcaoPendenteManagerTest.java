@@ -30,6 +30,24 @@ import static org.mockito.Mockito.when;
 class AutoAtendimentoAcaoPendenteManagerTest {
 
     @Test
+    void telegramRefazMesclagemComEdicaoConcorrente() throws Exception {
+        var repo = mock(AcaoPendenteRepository.class);
+        var mapper = new ObjectMapper();
+        var manager = new AutoAtendimentoAcaoPendenteManager(repo, mapper,
+            mock(MensagemClienteGuardService.class), mock(QualidadeRascunhoService.class),
+            mock(TelegramService.class), new TelegramMessageFormatter(), mock(AutoAtendimentoAcaoPendenteManager.Hooks.class));
+        var acao = AcaoPendente.builder().id(1L).payloadJson("{}").build();
+        String edicao = mapper.createObjectNode().put("mensagem", "manual").toString();
+        when(repo.buscarPayload(1L)).thenReturn("{}", edicao);
+        when(repo.buscarStatus(1L)).thenReturn(StatusAcaoPendente.PENDENTE);
+        when(repo.registrarTelegram(eq(1L), eq(edicao), any(), any())).thenReturn(1);
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(manager, "registrarMensagemTelegramDaAcao", acao, 77L);
+        var payload = mapper.readTree(acao.getPayloadJson());
+        assertEquals("manual", payload.path("mensagem").asText());
+        assertEquals(77L, payload.path("telegramMessageId").asLong());
+    }
+
+    @Test
     @DisplayName("Revisao humana de conversa preserva rascunho sem revalidar qualidade")
     void revisaoHumanaDeConversaPreservaRascunhoSemRevalidarQualidade() {
         AcaoPendenteRepository repository = mock(AcaoPendenteRepository.class);

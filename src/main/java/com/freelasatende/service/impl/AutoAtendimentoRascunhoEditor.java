@@ -30,10 +30,10 @@ class AutoAtendimentoRascunhoEditor {
     private final AutoAtendimentoFeedbackHandler.Hooks hooks;
 
     String reescreverAcao(Long acaoId, String novoTexto, String comentario) {
-        return reescrever(acaoId, novoTexto, comentario).mensagem();
+        return reescrever(acaoId, novoTexto, comentario, null).mensagem();
     }
 
-    private Reescrita reescrever(Long acaoId, String novoTexto, String comentario) {
+    private Reescrita reescrever(Long acaoId, String novoTexto, String comentario, String baseIa) {
         Optional<AcaoPendente> optional = acaoPendenteRepository.findById(acaoId);
         if (optional.isEmpty()) {
             return Reescrita.recusada("Ação pendente não encontrada: " + acaoId);
@@ -54,7 +54,7 @@ class AutoAtendimentoRascunhoEditor {
         }
 
         String textoNormalizado = novoTexto.trim();
-        String payloadAtual = GravacaoAcaoPendente.payloadAtual(acaoPendenteRepository, acao);
+        String payloadAtual = baseIa != null ? baseIa : GravacaoAcaoPendente.payloadAtual(acaoPendenteRepository, acao);
         String textoOriginal = AutoAtendimentoPayloadHelper.extrairMensagemPayloadSeguro(objectMapper, payloadAtual);
         MensagemClienteGuardService.ContextoMensagemCliente contexto =
             new MensagemClienteGuardService.ContextoMensagemCliente(
@@ -79,6 +79,7 @@ class AutoAtendimentoRascunhoEditor {
             boolean gravada = GravacaoAcaoPendente.rascunho(
                 acaoPendenteRepository,
                 acao,
+                payloadAtual,
                 AutoAtendimentoPayloadHelper.atualizarMensagemPayload(objectMapper, payloadAtual, textoNormalizado),
                 anexarObservacao(acao.getObservacaoUsuario(), safeComentario(comentario))
             );
@@ -136,6 +137,7 @@ class AutoAtendimentoRascunhoEditor {
             return "Ação " + acaoId + " já foi tratada. O contexto não foi salvo nela.";
         }
         String contexto = montarContextoAcaoParaIa(acao, orientacao);
+        String baseIa = acao.getPayloadJson();
         String sugestao;
         try {
             sugestao = avaliadorIaService.reescreverRascunhoComOrientacao(contexto, textoAtual, orientacao);
@@ -158,7 +160,7 @@ class AutoAtendimentoRascunhoEditor {
             return "Contexto salvo na ação " + acaoId + ". Mantive a mensagem atual porque a IA não encontrou uma reescrita melhor com segurança.";
         }
 
-        Reescrita reescrita = reescrever(acaoId, sugestao.trim(), "Orientação de ensino: " + orientacao);
+        Reescrita reescrita = reescrever(acaoId, sugestao.trim(), "Orientação de ensino: " + orientacao, baseIa);
         if (!reescrita.aplicada()) {
             registrarInteracao(acao, TipoInteracao.FEEDBACK_USUARIO,
                 "Contexto de ensino salvo, mas a reescrita da IA nao foi aplicada: " + safeComentario(reescrita.mensagem()));
@@ -223,6 +225,7 @@ class AutoAtendimentoRascunhoEditor {
         }
 
         String contexto = montarContextoAcaoParaIa(acao, orientacao);
+        String baseIa = acao.getPayloadJson();
         String sugestao;
         try {
             sugestao = avaliadorIaService.reescreverRascunhoComOrientacao(contexto, textoAtual, orientacao);
@@ -238,7 +241,7 @@ class AutoAtendimentoRascunhoEditor {
             return "Resposta salva e aprendizado registrado. Mantive a mensagem atual porque a IA não encontrou melhoria segura.";
         }
 
-        Reescrita reescrita = reescrever(acaoId, sugestao.trim(), "Resposta duvida IA: " + resposta);
+        Reescrita reescrita = reescrever(acaoId, sugestao.trim(), "Resposta duvida IA: " + resposta, baseIa);
         if (!reescrita.aplicada()) {
             registrarInteracao(acao, TipoInteracao.FEEDBACK_USUARIO,
                 "Resposta de duvida da IA salva, mas a reescrita nao foi aplicada: " + safeComentario(reescrita.mensagem()));
@@ -256,18 +259,20 @@ class AutoAtendimentoRascunhoEditor {
     }
 
     private boolean salvarNotaEnsino(AcaoPendente acao, String orientacao) {
-        String payload = GravacaoAcaoPendente.payloadAtual(acaoPendenteRepository, acao);
+        String lido = acao.getPayloadJson();
+        String payload = lido;
         try {
             payload = AutoAtendimentoPayloadHelper.anexarNotaEnsinoPayload(objectMapper, payload, orientacao);
         } catch (Exception e) {
             log.warn("Nao foi possivel anexar nota de ensino ao payload da acao {}: {}", acao.getId(), e.getMessage());
         }
-        return GravacaoAcaoPendente.rascunho(acaoPendenteRepository, acao, payload,
+        return GravacaoAcaoPendente.rascunho(acaoPendenteRepository, acao, lido, payload,
             anexarObservacao(acao.getObservacaoUsuario(), "Ensino: " + safeComentario(orientacao)));
     }
 
     private boolean salvarRespostaDuvidaIa(AcaoPendente acao, String pergunta, String resposta, String regra) {
-        String payload = GravacaoAcaoPendente.payloadAtual(acaoPendenteRepository, acao);
+        String lido = acao.getPayloadJson();
+        String payload = lido;
         try {
             payload = AutoAtendimentoPayloadHelper.anexarRespostaDuvidaIaPayload(
                 objectMapper, payload, pergunta, resposta, regra);
@@ -275,7 +280,7 @@ class AutoAtendimentoRascunhoEditor {
             log.warn("Nao foi possivel anexar resposta de duvida da IA ao payload da acao {}: {}", acao.getId(), e.getMessage());
         }
         String resumo = "Duvida IA: " + safeComentario(pergunta) + " | Resposta: " + safeComentario(resposta);
-        return GravacaoAcaoPendente.rascunho(acaoPendenteRepository, acao, payload,
+        return GravacaoAcaoPendente.rascunho(acaoPendenteRepository, acao, lido, payload,
             anexarObservacao(acao.getObservacaoUsuario(), resumo));
     }
 

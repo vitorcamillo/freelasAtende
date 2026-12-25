@@ -23,6 +23,7 @@ final class ArquivoMemoriaContexto {
         }
         if (root.has("ultima_edicao_manual") && !root.has("regras_manuais")) {
             root.put("regras_manuais", root.path("regras_consolidadas").asText(""));
+            root.remove("regras_consolidadas");
         }
         return root;
     }

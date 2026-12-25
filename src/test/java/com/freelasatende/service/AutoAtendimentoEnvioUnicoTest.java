@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -169,6 +170,47 @@ class AutoAtendimentoEnvioUnicoTest extends AutoAtendimentoServiceImplTestSuppor
 
         assertEquals(1, pendentes().size(), "A segunda mensagem do cliente precisa gerar card");
         assertTrue(pendentes().get(0).getPayloadJson().contains("estou por aqui sim"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void edicaoManualDuranteIaPrevalece(boolean ensino) {
+        AcaoPendente acao = pergunta("Oi, voce consegue confirmar o prazo ideal?");
+        when(avaliadorIaService.reescreverRascunhoComOrientacao(anyString(), anyString(), anyString()))
+            .thenAnswer(invocacao -> {
+                String lido = acaoPendenteRepository.buscarPayload(acao.getId());
+                assertEquals(1, acaoPendenteRepository.atualizarRascunhoPendente(lido, acao.getId(),
+                    lido.replace("prazo ideal", "prazo manual"), "manual", LocalDateTime.now()));
+                return "Oi, qual prazo voce tem em mente para a entrega?";
+            });
+        if (ensino) autoAtendimentoService.registrarContextoEnsino(acao.getId(), "Pergunte so o prazo");
+        else autoAtendimentoService.responderDuvidaIa(acao.getId(), "Pergunte so o prazo", "Uma pergunta");
+        assertTrue(acaoPendenteRepository.buscarPayload(acao.getId()).contains("prazo manual"));
+    }
+
+    @Test
+    void rascunhoVazioERegistroTelegramNaoSobrescrevemReescrita() {
+        AcaoPendente acao = pergunta("");
+        String vazio = acao.getPayloadJson();
+        LocalDateTime agora = LocalDateTime.now();
+        assertEquals(1, acaoPendenteRepository.atualizarRascunhoPendente(vazio, acao.getId(), "novo", "manual", agora));
+        assertEquals(0, acaoPendenteRepository.atualizarRascunhoPendente(vazio, acao.getId(), vazio, "bloqueada", agora));
+        assertEquals(0, acaoPendenteRepository.registrarTelegram(acao.getId(), vazio, "antigo", agora));
+        assertEquals("novo", acaoPendenteRepository.buscarPayload(acao.getId()));
+    }
+
+    @Test
+    void devolucaoAntigaNaoDesfazNovaAprovacao() {
+        Long id = pergunta("Oi, qual o prazo?").getId();
+        LocalDateTime primeira = LocalDateTime.now().withNano(0);
+        var pendente = StatusAcaoPendente.PENDENTE;
+        var aprovada = StatusAcaoPendente.APROVADA;
+        assertEquals(1, acaoPendenteRepository.transicaoAtomicaDeStatus(id, pendente, aprovada, primeira));
+        assertEquals(1, acaoPendenteRepository.devolverAprovada(id, primeira, "motivo", primeira.plusSeconds(1)));
+        assertEquals(1, acaoPendenteRepository.transicaoAtomicaDeStatus(id, pendente, aprovada, primeira.plusSeconds(2)));
+        assertEquals(0, acaoPendenteRepository.devolverAprovada(id, primeira, "atrasada", primeira.plusSeconds(3)));
+        assertEquals(aprovada, acaoPendenteRepository.buscarStatus(id));
+        assertEquals("motivo", acaoPendenteRepository.findById(id).orElseThrow().getObservacaoUsuario());
     }
 
     private AcaoPendente pergunta(String mensagem) {

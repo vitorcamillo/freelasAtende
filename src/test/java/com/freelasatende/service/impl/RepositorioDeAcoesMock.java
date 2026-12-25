@@ -17,7 +17,9 @@ final class RepositorioDeAcoesMock {
         lenient().when(repositorio.transicaoAtomicaDeStatus(any(), any(), any(), any())).thenReturn(1);
         lenient().when(repositorio.encerrarPendente(any(), any(), any(), any())).thenReturn(1);
         lenient().when(repositorio.encerrarPendenteIntocada(any(), any(), any(), any(), any())).thenReturn(1);
-        lenient().when(repositorio.atualizarRascunhoPendente(any(), any(), any(), any())).thenReturn(1);
+        lenient().when(repositorio.atualizarRascunhoPendente(any(), any(), any(), any(), any())).thenReturn(1);
+        lenient().when(repositorio.devolverAprovada(any(), any(), any(), any())).thenReturn(1);
+        lenient().when(repositorio.registrarTelegram(any(), any(), any(), any())).thenReturn(1);
         return repositorio;
     }
 }

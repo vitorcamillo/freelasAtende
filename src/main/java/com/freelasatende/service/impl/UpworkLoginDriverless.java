@@ -151,6 +151,7 @@ public class UpworkLoginDriverless {
             log.info("URL apos credenciais: {}", url);
 
             // Etapa opcional: pergunta de seguranca ("Let's make sure it's you").
+            validarOrigem(driver);
             if (perguntaSegurancaVisivel(driver)) {
                 responderPerguntaSeguranca(driver);
                 TimeUnit.SECONDS.sleep(6);
@@ -169,6 +170,7 @@ public class UpworkLoginDriverless {
                 gmailOtpReader,
                 "from:upwork.com (verification OR code OR security OR login)"
             );
+            validarOrigem(driver);
             if (otp.pareceTelaOtp(driver)) {
                 url = otp.resolver(driver, inicioLogin);
             }
@@ -200,6 +202,12 @@ public class UpworkLoginDriverless {
         }
     }
 
+    static void validarOrigem(JavaDriverless driver) {
+        if (!SessaoDoNavegador.urlDaPlataforma(LoginDriverlessDomHelper.urlAtualSegura(driver), "upwork.com")) {
+            throw new IllegalStateException("Origem inválida no login Upwork");
+        }
+    }
+
     static boolean jaAutenticado(String url) {
         if (url == null) {
             return false;
@@ -217,6 +225,7 @@ public class UpworkLoginDriverless {
     }
 
     private void preencher(JavaDriverless driver, String[] selectors, String valor) {
+        validarOrigem(driver);
         // 12s eram suficientes no desktop, mas no container de 1GB cada
         // executeScript via CDP leva dezenas de segundos: o log real mostrou 3min
         // entre "URL atual" e "Campo nao encontrado", ou seja, o prazo estourava
@@ -242,6 +251,7 @@ public class UpworkLoginDriverless {
     }
 
     private boolean injetarValor(JavaDriverless driver, String selector, String valor) {
+        validarOrigem(driver);
         String safe = valor.replace("\\", "\\\\").replace("'", "\\'");
         try {
             driver.executeScript(
@@ -300,6 +310,7 @@ public class UpworkLoginDriverless {
     }
 
     private void clicarContinuar(JavaDriverless driver) {
+        validarOrigem(driver);
         // Prioriza os IDs reais do fluxo do Upwork; cai para texto como fallback.
         // Timeout do CDP aqui nao pode derrubar o login inteiro: no container de
         // 1GB o executeScript ocasionalmente estoura e a excecao subia ate o

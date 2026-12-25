@@ -78,7 +78,7 @@ final class AbordagemAdiada {
         // So a ultima tentativa conta: recusa do operador ou envio sem confirmacao depois dela encerra o assunto.
         return repositorio.findFirstByPlataformaAndProjetoIdAndTipoInOrderByIdDesc(plataforma, projeto.getId(), TIPOS)
                 .filter(ultima -> ultima.getStatus() == StatusAcaoPendente.ERRO && recuperavel(ultima))
-                .filter(ultima -> LIMITE_LOCAL.equals(ultima.getObservacaoUsuario()) || !esfriou(repositorio, plataforma, projeto))
+                .filter(ultima -> !esfriou(repositorio, plataforma, projeto))
                 .isPresent()
             && TIPOS.stream().allMatch(tipo -> repositorio.countByPlataformaAndProjetoIdAndTipoAndStatusIn(
                 plataforma, projeto.getId(), tipo,
@@ -86,18 +86,18 @@ final class AbordagemAdiada {
     }
 
     /**
-     * O projeto adiado por sessao ou rede pode ja ter saido da listagem da plataforma: sem isto, o
+     * O projeto adiado por limite, sessao ou rede pode ja ter saido da listagem da plataforma: sem isto, o
      * que apareceu com a sessao expirada durante a noite se perderia. Um por ciclo, o mais antigo.
      */
     static List<Projeto> proxima(ProjetoRepository repositorio, PlataformaFreela plataforma) {
         return repositorio.findComPrimeiroContatoAdiado(
-            plataforma, TIPOS, List.of(SEM_SESSAO, SEM_REDE),
+            plataforma, TIPOS, List.of(LIMITE_LOCAL, SEM_SESSAO, SEM_REDE),
             LocalDateTime.now().minus(VALIDADE), PageRequest.of(0, 1));
     }
 
     /** O prazo corre desde o primeiro adiamento: uma falha nova nao o renova. */
     private static boolean esfriou(AcaoPendenteRepository repositorio, PlataformaFreela plataforma, Projeto projeto) {
         return repositorio.existsByPlataformaAndProjetoIdAndTipoInAndObservacaoUsuarioInAndDataCriacaoBefore(
-            plataforma, projeto.getId(), TIPOS, List.of(SEM_SESSAO, SEM_REDE), LocalDateTime.now().minus(VALIDADE));
+            plataforma, projeto.getId(), TIPOS, List.of(LIMITE_LOCAL, SEM_SESSAO, SEM_REDE), LocalDateTime.now().minus(VALIDADE));
     }
 }

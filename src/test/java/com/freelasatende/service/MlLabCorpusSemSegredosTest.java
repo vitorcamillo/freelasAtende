@@ -27,6 +27,7 @@ class MlLabCorpusSemSegredosTest {
             {"name":"JSESSIONID","value":"oculto1"}
             {"value":"oculto2","name":"sid"}
             {"password":"com espacos oculto3","cf_clearance":"oculto4"}
+            {"sgcn":"oculto6","freelancer_live_session":"oculto7"}
             Bearer oculto5
             """ + "x".repeat(512) + "foraDoLimite");
         var service = new MlLabCorpusService(new OperationalSafetyPolicy());

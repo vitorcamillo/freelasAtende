@@ -276,7 +276,8 @@ class FreelancerBrClient {
                 .timeout(Duration.ofSeconds(30))
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
             envio = true;
-            HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = RespostaEnvio.semRedirecionamento(client())
+                .send(request, HttpResponse.BodyHandlers.ofString());
             verificarSessao(response.statusCode(), response.uri().toString(),
                 response.headers().firstValue("Location").orElse(""), response.body());
             FalhaDePost.verificarStatus(PlataformaFreela.FREELANCER_BR, response.statusCode());

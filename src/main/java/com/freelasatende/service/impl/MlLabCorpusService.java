@@ -33,7 +33,7 @@ public class MlLabCorpusService {
     );
     // O limite de bytes pode cortar o objeto antes do campo name ou da aspa final.
     private static final Pattern SEGREDO_JSON = Pattern.compile(
-        "(?i)(\"(?:value|sid|[^\"\\\\]*?(?:cookie|session|sessao|token|secret|credential|auth|mfa|otp|senha|password|"
+        "(?i)(\"(?:value|sid|sgcn|[^\"\\\\]*?(?:cookie|session|sessao|token|secret|credential|auth|mfa|otp|senha|password|"
         + "api[-_ ]?key|chat[-_ ]?id|cf_clearance|phpsessid)[^\"\\\\]*+)\"\\s*+:\\s*+)"
         + "(?:\"(?:[^\"\\\\]++|\\\\.)*+\"?|[^\\s,{}\\[\\]]++)"
     );

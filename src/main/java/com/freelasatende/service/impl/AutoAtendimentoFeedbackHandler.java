@@ -77,7 +77,8 @@ class AutoAtendimentoFeedbackHandler {
             GravacaoAcaoPendente.rascunho(
                 acaoPendenteRepository,
                 acao,
-                GravacaoAcaoPendente.payloadAtual(acaoPendenteRepository, acao),
+                acao.getPayloadJson(),
+                acao.getPayloadJson(),
                 anexarObservacao(acao.getObservacaoUsuario(), "Aprovação bloqueada: reescreva ou ensine antes de enviar.")
             );
             return "🛑 Ação " + acaoId + " não possui texto para enviar. Reescreva ou ensine a resposta antes de aprovar.";
@@ -89,7 +90,7 @@ class AutoAtendimentoFeedbackHandler {
         // recebe 0 linhas nao toca na entidade e nao envia nada.
         StatusAcaoPendente destino = aprovado ? StatusAcaoPendente.APROVADA : StatusAcaoPendente.REJEITADA;
         // A data entra no mesmo UPDATE: a regra antispam conta APROVADA recente como envio em curso.
-        LocalDateTime reivindicadaEm = LocalDateTime.now();
+        LocalDateTime reivindicadaEm = LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         if (acaoPendenteRepository.transicaoAtomicaDeStatus(
                 acao.getId(), StatusAcaoPendente.PENDENTE, destino, reivindicadaEm) == 0) {
             return recusaAcaoJaProcessada(acaoId);

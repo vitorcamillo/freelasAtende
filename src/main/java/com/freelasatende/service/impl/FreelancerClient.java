@@ -134,8 +134,9 @@ class FreelancerClient {
             }
             HttpRequest request = builder.build();
             envio = true;
-            HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
-            FalhaDePost.verificarStatus(PlataformaFreela.FREELANCER, response.statusCode());
+            HttpResponse<String> response = RespostaEnvio.semRedirecionamento(client())
+                .send(request, HttpResponse.BodyHandlers.ofString());
+            RespostaEnvio.verificarPostApi(PlataformaFreela.FREELANCER, response);
             if (response.statusCode() >= 400) {
                 elegibilidade().registrarRecusaDeLance(response.body());
                 throw new MarketplaceAdapterException(
@@ -181,8 +182,9 @@ class FreelancerClient {
                 .header("Cookie", construirCookieHeader(cookies)).timeout(Duration.ofSeconds(30))
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
             envio = true;
-            HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
-            FalhaDePost.verificarStatus(PlataformaFreela.FREELANCER, response.statusCode());
+            HttpResponse<String> response = RespostaEnvio.semRedirecionamento(client())
+                .send(request, HttpResponse.BodyHandlers.ofString());
+            RespostaEnvio.verificarPostApi(PlataformaFreela.FREELANCER, response);
             if (response.statusCode() >= 400) elegibilidade().registrarRecusaDeLance(response.body());
             if (response.statusCode() >= 400) throw new MarketplaceAdapterException(
                 PlataformaFreela.FREELANCER, response.statusCode() == 401 || response.statusCode() == 403
@@ -267,8 +269,9 @@ class FreelancerClient {
             }
             HttpRequest request = builder.build();
             envio = true;
-            HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
-            FalhaDePost.verificarStatus(PlataformaFreela.FREELANCER, response.statusCode());
+            HttpResponse<String> response = RespostaEnvio.semRedirecionamento(client())
+                .send(request, HttpResponse.BodyHandlers.ofString());
+            RespostaEnvio.verificarPostApi(PlataformaFreela.FREELANCER, response);
             if (response.statusCode() >= 400) {
                 throw new MarketplaceAdapterException(
                     PlataformaFreela.FREELANCER,

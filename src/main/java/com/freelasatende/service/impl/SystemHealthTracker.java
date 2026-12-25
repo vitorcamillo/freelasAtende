@@ -47,7 +47,7 @@ public class SystemHealthTracker {
     /**
      * Registra um erro no subsistema especificado.
      */
-    public void registrarErro(String subsistema, String errorId, String mensagem) {
+    public synchronized void registrarErro(String subsistema, String errorId, String mensagem) {
         virarODia();
         ErroRecente erro = new ErroRecente(errorId, subsistema, mensagem, LocalDateTime.now());
         errosRecentes.addFirst(erro);
@@ -108,7 +108,7 @@ public class SystemHealthTracker {
     /**
      * Retorna o total de erros do dia.
      */
-    public int getTotalErrosHoje() {
+    public synchronized int getTotalErrosHoje() {
         virarODia();
         return errosScraperHoje.get() + errosIaHoje.get()
             + errosTelegramHoje.get() + errosOutrosHoje.get();
@@ -146,7 +146,7 @@ public class SystemHealthTracker {
     /**
      * Retorna status completo de todos os subsistemas.
      */
-    public Map<String, Object> getHealthCompleto() {
+    public synchronized Map<String, Object> getHealthCompleto() {
         Map<String, Object> health = new LinkedHashMap<>();
         health.put("uptimeSeconds", getUptimeSeconds());
         health.put("uptimeFormatado", formatarUptime(getUptimeSeconds()));
@@ -216,7 +216,7 @@ public class SystemHealthTracker {
     /**
      * Reseta contadores diários (chamado pelo scheduler à meia-noite).
      */
-    public void resetarContadoresDiarios() {
+    public synchronized void resetarContadoresDiarios() {
         errosScraperHoje.set(0);
         errosIaHoje.set(0);
         errosTelegramHoje.set(0);

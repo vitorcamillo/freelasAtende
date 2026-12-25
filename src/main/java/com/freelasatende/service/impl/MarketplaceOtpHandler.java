@@ -103,8 +103,10 @@ final class MarketplaceOtpHandler {
             return LoginDriverlessDomHelper.urlAtualSegura(driver);
         }
 
+        if ("Upwork".equals(plataforma)) UpworkLoginDriverless.validarOrigem(driver);
         preencherCodigo(driver, codigo);
         TimeUnit.SECONDS.sleep(1);
+        if ("Upwork".equals(plataforma)) UpworkLoginDriverless.validarOrigem(driver);
         clicarSubmit(driver);
         TimeUnit.SECONDS.sleep(8);
         return LoginDriverlessDomHelper.urlAtualSegura(driver);

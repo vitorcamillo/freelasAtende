@@ -21,10 +21,10 @@ final class GravacaoAcaoPendente {
 
     /** Troca rascunho e observacao de uma acao ainda PENDENTE. */
     static boolean rascunho(
-        AcaoPendenteRepository repositorio, AcaoPendente acao, String payloadJson, String observacao
+        AcaoPendenteRepository repositorio, AcaoPendente acao, String lido, String payloadJson, String observacao
     ) {
         LocalDateTime agora = LocalDateTime.now();
-        if (repositorio.atualizarRascunhoPendente(acao.getId(), payloadJson, observacao, agora) == 0) {
+        if (repositorio.atualizarRascunhoPendente(lido, acao.getId(), payloadJson, observacao, agora) == 0) {
             return false;
         }
         acao.setPayloadJson(payloadJson);
@@ -67,11 +67,10 @@ final class GravacaoAcaoPendente {
      */
     static void devolver(AcaoPendenteRepository repositorio, AcaoPendente acao) {
         LocalDateTime agora = LocalDateTime.now();
-        repositorio.transicaoAtomicaDeStatus(
-            acao.getId(), StatusAcaoPendente.APROVADA, StatusAcaoPendente.PENDENTE, agora);
+        if (repositorio.devolverAprovada(acao.getId(), acao.getDataAtualizacao(),
+                acao.getObservacaoUsuario(), agora) == 0) return;
         acao.setStatus(StatusAcaoPendente.PENDENTE);
         acao.setDataAtualizacao(agora);
-        repositorio.save(acao);
     }
 
     /** Muda o status so se a acao ainda estiver no status de origem. */
@@ -95,7 +94,7 @@ final class GravacaoAcaoPendente {
         try {
             registro.run();
         } catch (RuntimeException e) {
-            log.error("Acao {} enviada, mas falhou ao {}: {}", acao.getId(), passo, RedatorSegredos.mensagemSegura(e), e);
+            log.error("Acao {} enviada, mas falhou ao {}: {}", acao.getId(), passo, RedatorSegredos.mensagemSegura(e));
         }
     }
 

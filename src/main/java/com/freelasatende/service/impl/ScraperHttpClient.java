@@ -396,6 +396,17 @@ final class RespostaEnvio {
         return client.followRedirects() == HttpClient.Redirect.NORMAL ? SEM_REDIRECT : client;
     }
 
+    static void verificarPostApi(PlataformaFreela plataforma, HttpResponse<String> resposta) {
+        // O cliente classifica os 4xx, inclusive o 403 de destinatário inacessível do Freelancer.
+        int status = resposta.statusCode();
+        if (status >= 400 && status < 500) return;
+        verificar(plataforma, resposta, true);
+        // A API não confirma o envio com redirecionamento nem com página HTML.
+        if (status == 302 || status == 303 || (resposta.body() != null && resposta.body().stripLeading().startsWith("<"))) {
+            throw FalhaDePost.incerto(plataforma);
+        }
+    }
+
     static void verificar(PlataformaFreela plataforma, HttpResponse<String> resposta, boolean post) {
         if (resposta == null) throw FalhaDePost.processo(plataforma, post, false);
         int status = resposta.statusCode();

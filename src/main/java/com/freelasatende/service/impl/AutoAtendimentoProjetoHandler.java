@@ -201,7 +201,9 @@ class AutoAtendimentoProjetoHandler {
         hooks.registrarInteracao(
             projeto,
             TipoInteracao.MENSAGEM_ERRO,
-            (motivoAdiamento != null
+            (tipo == MarketplaceAdapterErrorType.ENVIO_INCERTO
+                ? FalhaDeEnvio.CONFERIR_ANTES_DE_REENVIAR + " "
+                : motivoAdiamento != null
                 ? "Proposta automatica nao enviada; nova tentativa quando a plataforma voltar: "
                 : "Proposta automatica nao enviada e bloqueada contra retentativa: ") + detalhe,
             modo

@@ -31,6 +31,21 @@ class RegrasManuaisPreservadasTest {
     }
 
     @Test
+    void editarOuExcluirRegraLegadaRemoveTextoAntigoDoPrompt() throws Exception {
+        Path arquivo = pasta.resolve("legado.json");
+        Files.writeString(arquivo, """
+            {"ultima_edicao_manual":"ontem","regras_consolidadas":"Antiga"}
+            """);
+        for (String nova : java.util.List.of("Nova", "")) {
+            AvaliadorIaMemoriaHelper.salvarRegrasConsolidadas(nova, arquivo.toString(), lock, mapper);
+            String prompt = AvaliadorIaMemoriaPromptHelper.formatarContexto(mapper.readTree(arquivo.toFile()),
+                AvaliadorIaMemoriaHelper.ContextoUso.TRIAGEM);
+            assertFalse(prompt.contains("Antiga"));
+            assertEquals(!nova.isEmpty(), prompt.contains("Nova"));
+        }
+    }
+
+    @Test
     void aprendizadoPreservaEdicaoLegada() throws Exception {
         Path arquivo = pasta.resolve("memoria.json");
         Files.writeString(arquivo, """

@@ -7,8 +7,6 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -47,15 +45,9 @@ final class FreelancerBrSessaoBrowser {
     /** Grava os cookies do Chrome no arquivo lido pelo transporte HTTP. */
     static boolean exportarCookies(JavaDriverless driver, FreelancerBrConfig config,
                                    ObjectMapper objectMapper) throws Exception {
-        List<Map<String, Object>> cookies = driver.getCookies();
-        Map<String, String> mapa = new HashMap<>();
-        for (Map<String, Object> cookie : cookies) {
-            Object nome = cookie.get("name");
-            Object valor = cookie.get("value");
-            if (nome != null && valor != null && !valor.toString().isBlank()) {
-                mapa.put(nome.toString(), valor.toString());
-            }
-        }
+        String dominio = "freelancer.com.br";
+        if (!SessaoDoNavegador.urlDaPlataforma(driver.getCurrentUrl(), dominio)) return false;
+        Map<String, String> mapa = SessaoDoNavegador.filtrar(driver.getCookies(), dominio);
         if (!mapa.containsKey("freelancer_live_session")) {
             return false;
         }

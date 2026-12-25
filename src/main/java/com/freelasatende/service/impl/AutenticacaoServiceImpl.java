@@ -13,8 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.net.CookieManager;
-import java.net.CookiePolicy;
+import java.net.HttpCookie;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -25,7 +24,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -56,12 +54,8 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
 
     private synchronized HttpClient getHttpClient() {
         if (httpClient == null) {
-            CookieManager cookieManager = new CookieManager();
-            cookieManager.setCookiePolicy(CookiePolicy.ACCEPT_ALL);
-
             httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(30))
-                .cookieHandler(cookieManager)
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
         }
@@ -145,7 +139,7 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
                 log.info("Login realizado com sucesso — {} cookies ativos",
                     merged.size());
             } else {
-                log.error("Login falhou - nenhum cookie recebido. " +
+                log.error("Login falhou - resposta sem sessão válida. " +
                     "Cloudflare pode estar bloqueando. Use JavaDriverless para login inicial.");
             }
 
@@ -290,26 +284,25 @@ public class AutenticacaoServiceImpl implements AutenticacaoService {
     private Map<String, String> extrairTodosCookies(HttpResponse<?> response) {
         Map<String, String> cookies = new HashMap<>();
 
-        List<String> setCookieHeaders = response.headers().allValues("set-cookie");
-
-        for (String cookieStr : setCookieHeaders) {
-            // Cada Set-Cookie header tem formato: nome=valor; path=...; expires=...
-            String[] partes = cookieStr.split(";");
-            if (partes.length > 0) {
-                String[] nomeValor = partes[0].trim().split("=", 2);
-                if (nomeValor.length == 2) {
-                    String nome = nomeValor[0].trim();
-                    String valor = nomeValor[1].trim();
-
-                    // Aceitar todos os cookies relevantes (não apenas 4 específicos)
-                    if (!nome.isEmpty() && !valor.isEmpty()) {
-                        cookies.put(nome, valor);
-                        log.debug("Cookie extraído: {}=[presente, {} chars]", nome, valor.length());
-                    }
+        if (response.uri() == null || response.statusCode() / 100 != 2
+                || !SessaoDoNavegador.urlDaPlataforma(response.uri().toString(), "99freelas.com.br")) {
+            return Map.of();
+        }
+        String host = response.uri().getHost();
+        for (String header : response.headers().allValues("set-cookie")) {
+            for (HttpCookie cookie : HttpCookie.parse(header)) {
+                String dominio = cookie.getDomain();
+                if (dominio != null) {
+                    if (dominio.startsWith(".")) dominio = dominio.substring(1);
+                    if (!SessaoDoNavegador.pertence(dominio, "99freelas.com.br")
+                            || !SessaoDoNavegador.pertence(host, dominio)) continue;
+                }
+                if (!cookie.hasExpired() && !cookie.getValue().isBlank()) {
+                    cookies.put(cookie.getName(), cookie.getValue());
                 }
             }
         }
-
-        return cookies;
+        return cookies.containsKey("sgcn") || cookies.containsKey("JSESSIONID")
+            || cookies.containsKey("_freelas_session") ? cookies : Map.of();
     }
 }

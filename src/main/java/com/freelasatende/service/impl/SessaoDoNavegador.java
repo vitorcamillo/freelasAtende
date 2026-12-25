@@ -26,7 +26,7 @@ final class SessaoDoNavegador {
         }
     }
 
-    private static boolean pertence(String host, String dominio) {
+    static boolean pertence(String host, String dominio) {
         return host.equalsIgnoreCase(dominio)
             || host.toLowerCase(Locale.ROOT).endsWith("." + dominio.toLowerCase(Locale.ROOT));
     }

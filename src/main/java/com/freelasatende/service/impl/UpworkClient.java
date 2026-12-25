@@ -143,10 +143,11 @@ class UpworkClient {
                 .header("Cookie", construirCookieHeader(cookies)).timeout(Duration.ofSeconds(30))
                 .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body))).build();
             envio = true;
-            HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = RespostaEnvio.semRedirecionamento(client())
+                .send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 401 || response.statusCode() == 403)
                 throw falhaAutenticacao("Sessao Upwork expirada");
-            FalhaDePost.verificarStatus(PlataformaFreela.UPWORK, response.statusCode());
+            RespostaEnvio.verificarPostApi(PlataformaFreela.UPWORK, response);
             if (response.statusCode() >= 400) throw new MarketplaceAdapterException(
                 PlataformaFreela.UPWORK, MarketplaceAdapterErrorType.FALHA_ENVIO,
                 "Upwork envio de mensagem retornou HTTP " + response.statusCode());
