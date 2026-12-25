@@ -91,7 +91,7 @@ function selectAction(id) {
     renderActionDetail(action || null);
 }
 
-function renderActionDetail(action) {
+function renderActionMarkup(action) {
     const container = $("actionDetail");
     if (!action) {
         container.innerHTML = `
@@ -419,6 +419,7 @@ async function registrarContextoEnsino(id) {
         return;
     }
     const result = await postJson(`/api/controle/acoes/${id}/contexto`, { texto });
+    descartarCamposEnviados("teachingContextText");
     showToast(result.mensagem || "Orientação salva e ação mantida pendente.");
     await refreshCore();
 }
@@ -434,6 +435,7 @@ async function responderDuvidaIa(id) {
         return;
     }
     const result = await postJson(`/api/controle/acoes/${id}/responder-duvida`, { resposta, regra });
+    descartarCamposEnviados("iaQuestionAnswerText", "iaQuestionRuleText");
     showToast(result.mensagem || "Resposta salva e mensagem mantida pendente.");
     await refreshCore();
 }
@@ -482,7 +484,7 @@ async function desativarAuto() {
 
 async function alterarModoDashboard() {
     const modo = $("modoSistemaSelect").value;
-    const response = await fetch(`/api/modos?modo=${encodeURIComponent(modo)}`, { method: "PUT", headers: authHeaders() });
+    const response = await fetchControle(`/api/modos?modo=${encodeURIComponent(modo)}`, { method: "PUT" });
     if (!response.ok) throw new Error("HTTP " + response.status + " ao alterar modo");
     showToast(`Modo alterado para ${modo}.`);
     await refreshCore();

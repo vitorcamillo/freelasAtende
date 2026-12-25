@@ -37,16 +37,34 @@ function formatDate(value) {
     return date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 }
 
+let tokenPrompt;
+
+async function fetchControle(url, options = {}) {
+    const request = () => fetch(url, { ...options, headers: authHeaders({ ...options.headers }) });
+    const canPrompt = !tokenPrompt;
+    const response = await request();
+    if (response.status !== 403 || !canPrompt) return response;
+
+    tokenPrompt ??= Promise.resolve().then(() => {
+        const token = window.prompt("Informe o token de controle do painel")?.trim();
+        if (!token) return false;
+        window.localStorage.setItem(CONTROLE_TOKEN_KEY, token);
+        if (typeof connectSSE === "function") connectSSE();
+        return true;
+    });
+    return await tokenPrompt ? request() : response;
+}
+
 async function fetchJson(url) {
-    const response = await fetch(url, { headers: authHeaders({ "Accept": "application/json" }) });
+    const response = await fetchControle(url, { headers: { "Accept": "application/json" } });
     if (!response.ok) throw new Error("HTTP " + response.status + " em " + url);
     return response.json();
 }
 
 async function postJson(url, body = {}) {
-    const response = await fetch(url, {
+    const response = await fetchControle(url, {
         method: "POST",
-        headers: authHeaders({ "Content-Type": "application/json", "Accept": "application/json" }),
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify(body)
     });
     if (!response.ok) throw new Error("HTTP " + response.status + " em " + url);

@@ -39,6 +39,7 @@ function connectSSE() {
     const url = token
         ? "/api/dashboard/logs/stream?token=" + encodeURIComponent(token)
         : "/api/dashboard/logs/stream";
+    state.eventSource?.close();
     state.eventSource = new EventSource(url);
     state.eventSource.onopen = () => {
         $("sseStatusText").textContent = "Logs ao vivo";
@@ -53,9 +54,10 @@ function connectSSE() {
                     container.innerHTML = "";
                 }
                 container.insertAdjacentHTML("afterbegin", renderLogLine(log));
+                while (container.childElementCount > 500) container.lastElementChild.remove();
             }
         } catch (error) {
-            console.debug("Log SSE inválido", error);
+            console.debug("Log SSE inválido");
         }
     });
     state.eventSource.onerror = () => {

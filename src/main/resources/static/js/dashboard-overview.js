@@ -5,6 +5,7 @@ async function loadOverview() {
         renderOverview(overview);
     } catch (error) {
         renderOperationError(error);
+        return false;
     }
 }
 
@@ -15,6 +16,7 @@ async function loadOps() {
         renderOps(ops);
     } catch (error) {
         renderOpsError(error);
+        return false;
     }
 }
 
@@ -31,6 +33,56 @@ async function loadActions() {
     }
     renderActions();
     renderActionDetail(state.actions.find((action) => action.id === state.selectedId) || null);
+}
+
+let detailSignature;
+let detailDefaults = {};
+let detailId;
+
+// Depois de enviado, o texto nao pode voltar ao campo na proxima atualizacao.
+function descartarCamposEnviados(...ids) {
+    for (const id of ids) {
+        const field = $(id);
+        if (field) field.value = detailDefaults[id] ?? "";
+    }
+}
+
+function renderActionDetail(action) {
+    const signature = JSON.stringify(action);
+    if (signature === detailSignature) return;
+
+    const container = $("actionDetail");
+    const preserve = action && action.id === detailId;
+    const ids = ["teachingContextText", "iaQuestionAnswerText", "iaQuestionRuleText", "actionReasonSelect"];
+    const fields = preserve ? ids.map($).filter(Boolean) : [];
+    const sections = preserve ? Array.from(container.querySelectorAll("details"), item => item.open) : [];
+    const active = document.activeElement;
+    const start = active?.selectionStart;
+    const end = active?.selectionEnd;
+    const direction = active?.selectionDirection;
+
+    renderActionMarkup(action);
+    detailSignature = signature;
+    detailId = action?.id;
+    const defaults = detailDefaults;
+    detailDefaults = Object.fromEntries(ids.map(id => [id, $(id)?.value]));
+    if (!preserve) return;
+
+    container.querySelectorAll("details").forEach((item, index) => {
+        if (sections[index] !== undefined) item.open = sections[index];
+    });
+    for (const previous of fields) {
+        const field = $(previous.id);
+        if (!field) continue;
+        const edited = previous.value !== defaults[previous.id];
+        if (edited && (!field.options || Array.from(field.options).some(option => option.value === previous.value))) {
+            field.value = previous.value;
+        }
+        if (previous === active) {
+            field.focus({ preventScroll: true });
+            if (start != null) field.setSelectionRange(start, end, direction);
+        }
+    }
 }
 
 function renderOverview(overview) {

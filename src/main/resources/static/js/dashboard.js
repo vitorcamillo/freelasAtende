@@ -59,8 +59,11 @@ function initialTab() {
 }
 
 async function refreshCore() {
-    await Promise.allSettled([loadOverview(), loadActions(), loadModoSistema(), loadOps()]);
-    $("lastUpdate").textContent = "Atualizado em " + new Date().toLocaleTimeString("pt-BR");
+    const results = await Promise.allSettled([loadOverview(), loadActions(), loadModoSistema(), loadOps()]);
+    const success = results.some(result => result.status === "fulfilled" && result.value !== false);
+    $("lastUpdate").textContent = success
+        ? "Atualizado em " + new Date().toLocaleTimeString("pt-BR")
+        : "Falha ao atualizar";
 }
 
 async function loadModoSistema() {
@@ -187,6 +190,10 @@ function bindEvents() {
         approveMlLabCandidate(item.dataset.mlCandidateId);
     });
 }
+
+window.addEventListener("unhandledrejection", (event) => {
+    showToast(event.reason?.message || (typeof event.reason === "string" && event.reason) || "Falha na operação.");
+});
 
 document.addEventListener("DOMContentLoaded", () => {
     bindEvents();
