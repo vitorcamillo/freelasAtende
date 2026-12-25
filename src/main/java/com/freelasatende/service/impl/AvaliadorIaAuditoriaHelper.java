@@ -22,11 +22,12 @@ final class AvaliadorIaAuditoriaHelper {
         String json = extrairJsonObjeto(resposta);
         JsonNode node = objectMapper.readTree(json);
 
-        boolean escalaZeroADez = usaEscalaZeroADez(node);
+        int escala = escalaBeneficios(node);
+        boolean escalaZeroADez = escala == 10;
         int naturalidade = scoreBeneficio(node, "naturalidade", base.getScoreNaturalidade(), escalaZeroADez);
         int clareza = scoreBeneficio(node, "clareza", base.getScoreClareza(), escalaZeroADez);
-        int risco = Math.max(scoreRisco(node, "risco", base.getScoreRisco(), escalaZeroADez), base.getScoreRisco());
-        int duplicidade = Math.max(scoreRisco(node, "duplicidade", base.getScoreDuplicidade(), escalaZeroADez), base.getScoreDuplicidade());
+        int risco = Math.max(scoreRisco(node, "risco", base.getScoreRisco(), escala), base.getScoreRisco());
+        int duplicidade = Math.max(scoreRisco(node, "duplicidade", base.getScoreDuplicidade(), escala), base.getScoreDuplicidade());
         int confianca = scoreBeneficio(node, "confianca", base.getScoreConfianca(), escalaZeroADez);
         String decisao = decisaoAuditoria(node.path("decisao").asText(base.getDecisaoRecomendada()), naturalidade, clareza, risco, duplicidade, confianca);
         String comentario = node.path("comentario").asText(base.getComentario());
@@ -105,20 +106,11 @@ final class AvaliadorIaAuditoriaHelper {
         if (texto == null || texto.isBlank()) {
             return false;
         }
-        String comBordas = " " + texto + " ";
-        return texto.contains("fora da plataforma")
-            || texto.contains("contato fora")
-            || texto.contains("whatsapp")
-            || texto.contains("telefone")
-            || texto.contains("email")
-            || texto.contains("pagamento")
-            || texto.contains("sistema")
-            || comBordas.contains(" ia ")
-            || texto.contains("bot")
-            || texto.contains("automatic")
-            || texto.contains("duplic")
-            || texto.contains("teste")
-            || texto.contains("validacao");
+        return texto.matches(".*\\b(fora da plataforma|contato fora|whatsapp|telefone|email|pagamento|"
+            + "duplicidade|duplicad[oa]s?|duplicacao|repeticao de mensagem|"
+            + "(sou|somos|gerad[oa] por|escrit[oa] por|revela|expoe|menciona|uso de|revelacao de) "
+            + "((um|uma|o|a) )?(ia|bot|automacao|inteligencia artificial|sistema automatico)|"
+            + "mensagem automatica|gerad[oa] automaticamente)\\b.*");
     }
 
     private static boolean pareceComentarioPositivo(String comentario) {
@@ -163,16 +155,18 @@ final class AvaliadorIaAuditoriaHelper {
         return resposta.substring(inicio, fim + 1);
     }
 
-    private static boolean usaEscalaZeroADez(JsonNode node) {
+    private static int escalaBeneficios(JsonNode node) {
         List<Double> beneficios = List.of(
             valorNumerico(node, "naturalidade"),
             valorNumerico(node, "clareza"),
             valorNumerico(node, "confianca")
         ).stream().filter(v -> v >= 0).toList();
 
-        return !beneficios.isEmpty()
-            && beneficios.stream().allMatch(v -> v <= 10)
-            && beneficios.stream().anyMatch(v -> v > 5);
+        double maior = beneficios.stream().mapToDouble(Double::doubleValue).max().orElse(0);
+        if (maior > 1 && maior <= 5) {
+            return 5;
+        }
+        return maior > 5 && maior <= 10 ? 10 : 100;
     }
 
     private static double valorNumerico(JsonNode node, String campo) {
@@ -196,15 +190,15 @@ final class AvaliadorIaAuditoriaHelper {
         return clampScore((int) Math.round(valor));
     }
 
-    private static int scoreRisco(JsonNode node, String campo, Integer fallback, boolean escalaZeroADez) {
+    private static int scoreRisco(JsonNode node, String campo, Integer fallback, int escala) {
         if (!node.path(campo).isNumber()) {
             return fallback != null ? fallback : 0;
         }
         double valor = node.path(campo).asDouble();
-        if (valor > 1 && valor <= 5) {
+        if (escala == 5 && valor > 1 && valor <= 5) {
             return clampScore((int) Math.round(valor * 20));
         }
-        if (escalaZeroADez && valor > 5 && valor <= 10) {
+        if (escala == 10 && valor > 1 && valor <= 10) {
             return clampScore((int) Math.round(valor * 10));
         }
         return clampScore((int) Math.round(valor));

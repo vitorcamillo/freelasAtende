@@ -14,9 +14,9 @@ final class AvaliadorIaAvaliacaoHelper {
 
     static AvaliacaoInterpretada interpretarRespostaAvaliacao(Projeto projeto, String resposta) {
         String texto = resposta != null ? resposta.trim() : "";
-        String upper = texto.toUpperCase(Locale.ROOT);
+        DecisaoDaIa decisao = DecisaoDaIa.extrair(texto);
 
-        if (upper.startsWith("SIM")) {
+        if (decisao != null && decisao.aceita()) {
             Optional<String> bloqueioEscopo = EscopoAtendimentoGuard.motivoBloqueio(projeto);
             if (bloqueioEscopo.isPresent()) {
                 return new AvaliacaoInterpretada(
@@ -34,11 +34,11 @@ final class AvaliadorIaAvaliacaoHelper {
                     null
                 );
             }
-            return new AvaliacaoInterpretada(true, null, null, extrairMotivoInteresse(texto));
+            return new AvaliacaoInterpretada(true, null, null, limitarTexto(decisao.motivo(), 180));
         }
 
-        if (upper.startsWith("NAO") || upper.startsWith("NÃO")) {
-            String motivo = extrairMotivoRecusa(texto);
+        if (decisao != null) {
+            String motivo = decisao.motivo();
             if (motivoApenasPreco(motivo)
                 && projetoTemEntregaTecnicaAtendivel(projeto)) {
                 return new AvaliacaoInterpretada(
@@ -95,14 +95,7 @@ final class AvaliadorIaAvaliacaoHelper {
      * entre aceitar a resposta ou pular para o proximo modelo da cadeia.
      */
     public static boolean decisaoUtil(String resposta) {
-        if (resposta == null || resposta.isBlank()) {
-            return false;
-        }
-        String up = resposta.trim().toUpperCase(Locale.ROOT).replace("Á", "A");
-        if (up.startsWith("SIM") || up.startsWith("NAO")) {
-            return true;
-        }
-        return up.matches("(?s).*(SIM|NAO)\s*[-–:].*");
+        return DecisaoDaIa.extrair(resposta) != null;
     }
 
     /**
@@ -118,35 +111,6 @@ final class AvaliadorIaAvaliacaoHelper {
         }
         String alternativa = iaProvider.enviarPulandoModelo(prompt, 1500, iaProvider.getModelo());
         return decisaoUtil(alternativa) ? alternativa : resposta;
-    }
-
-    private static String extrairMotivoInteresse(String resposta) {
-        if (resposta == null || resposta.isBlank()) {
-            return null;
-        }
-        String texto = resposta.trim();
-        if (!texto.toUpperCase(Locale.ROOT).startsWith("SIM")) {
-            return null;
-        }
-        String parte = texto.length() >= 3 ? texto.substring(3).trim() : "";
-        if (parte.startsWith("-") || parte.startsWith(":")) {
-            parte = parte.substring(1).trim();
-        }
-        return parte.isBlank() ? null : limitarTexto(parte, 180);
-    }
-
-    private static String extrairMotivoRecusa(String resposta) {
-        if (resposta == null || resposta.isBlank()) {
-            return null;
-        }
-        String texto = resposta.trim();
-        String normalizado = normalizarBusca(texto);
-        int inicio = normalizado.startsWith("nao") ? 3 : (normalizado.startsWith("não") ? 4 : 0);
-        String parte = texto.length() >= inicio ? texto.substring(inicio).trim() : "";
-        if (parte.startsWith("-") || parte.startsWith(":")) {
-            parte = parte.substring(1).trim();
-        }
-        return parte.isBlank() ? null : parte;
     }
 
     private static boolean motivoApenasValorAusente(String motivo) {
@@ -289,7 +253,7 @@ final class AvaliadorIaAvaliacaoHelper {
         }
 
         boolean dominioWeb = texto.contains("wordpress")
-            || texto.contains("site")
+            || contemPalavra(texto, "site")
             || texto.contains("website")
             || texto.contains("blog")
             || texto.contains("landing page")
@@ -328,27 +292,28 @@ final class AvaliadorIaAvaliacaoHelper {
     }
 
     private static boolean temBloqueadorForte(String textoNormalizado) {
-        return textoNormalizado.contains("n8n")
-            || textoNormalizado.contains("make")
-            || textoNormalizado.contains("integromat")
-            || textoNormalizado.contains("chatwoot")
-            || textoNormalizado.contains("mql5")
-            || textoNormalizado.contains("mt5")
-            || textoNormalizado.contains("metatrader")
-            || textoNormalizado.contains("esp32")
-            || textoNormalizado.contains("arduino")
-            || textoNormalizado.contains("kotlin")
-            || textoNormalizado.contains("swift")
-            || textoNormalizado.contains("android nativo")
-            || textoNormalizado.contains("ios nativo")
-            || textoNormalizado.contains("precatorio")
-            || textoNormalizado.contains("pje")
-            || textoNormalizado.contains("e-saj")
-            || textoNormalizado.contains("cheat")
-            || textoNormalizado.contains("wallhack")
-            || textoNormalizado.contains("hack ")
-            || textoNormalizado.contains("robux")
-            || textoNormalizado.contains("hotmart pages");
+        return contemPalavra(textoNormalizado, "n8n")
+            || contemPalavra(textoNormalizado, "make com")
+            || contemPalavra(textoNormalizado, "automacao (?:no |com )?make")
+            || contemPalavra(textoNormalizado, "integromat")
+            || contemPalavra(textoNormalizado, "chatwoot")
+            || contemPalavra(textoNormalizado, "mql5")
+            || contemPalavra(textoNormalizado, "mt5")
+            || contemPalavra(textoNormalizado, "metatrader")
+            || contemPalavra(textoNormalizado, "esp32")
+            || contemPalavra(textoNormalizado, "arduino")
+            || contemPalavra(textoNormalizado, "kotlin")
+            || contemPalavra(textoNormalizado, "swift")
+            || contemPalavra(textoNormalizado, "android nativo")
+            || contemPalavra(textoNormalizado, "ios nativo")
+            || contemPalavra(textoNormalizado, "precatorio")
+            || contemPalavra(textoNormalizado, "pje")
+            || contemPalavra(textoNormalizado, "e-saj")
+            || contemPalavra(textoNormalizado, "cheat")
+            || contemPalavra(textoNormalizado, "wallhack")
+            || contemPalavra(textoNormalizado, "hack")
+            || contemPalavra(textoNormalizado, "robux")
+            || contemPalavra(textoNormalizado, "hotmart pages");
     }
 
     private static boolean contemPalavra(String textoNormalizado, String palavra) {

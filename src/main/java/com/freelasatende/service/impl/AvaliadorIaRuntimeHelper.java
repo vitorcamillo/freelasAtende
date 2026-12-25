@@ -5,6 +5,7 @@ import com.freelasatende.model.entity.Projeto;
 import com.freelasatende.model.entity.Proposta;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -21,7 +22,7 @@ final class AvaliadorIaRuntimeHelper {
 
         BigDecimal valorSugerido = null;
         if (media != null && media.compareTo(BigDecimal.ZERO) > 0) {
-            valorSugerido = media.multiply(BigDecimal.valueOf(1.1));
+            valorSugerido = media.multiply(BigDecimal.valueOf(1.1)).setScale(2, RoundingMode.HALF_UP);
         } else if (orcamento != null) {
             valorSugerido = orcamento;
         }

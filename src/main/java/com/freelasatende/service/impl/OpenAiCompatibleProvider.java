@@ -3,6 +3,7 @@ package com.freelasatende.service.impl;
 import com.freelasatende.config.IaConfig;
 import com.freelasatende.service.interfaceServico.IaProvider;
 import com.freelasatende.util.IaSaidaRaciocinio;
+import com.freelasatende.util.RedatorSegredos;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -217,7 +218,7 @@ public class OpenAiCompatibleProvider implements IaProvider {
             base += " (causa: " + causa.getClass().getSimpleName()
                 + (causaMensagem == null || causaMensagem.isBlank() ? "" : ": " + causaMensagem) + ")";
         }
-        return base;
+        return RedatorSegredos.mascarar(base);
     }
 
     private String enviarUmaVezComModelo(String prompt, int maxTokens, String modelo, String baseUrl, String apiKey)
@@ -255,7 +256,7 @@ public class OpenAiCompatibleProvider implements IaProvider {
                 JsonNode root = objectMapper.readTree(response.body());
                 JsonNode choices = root.path("choices");
 
-                if (choices.isArray() && choices.size() > 0) {
+                if (!root.hasNonNull("error") && choices.isArray() && choices.size() > 0) {
                     String conteudo = choices.get(0).path("message").path("content").asText("");
                     // Modelos de raciocinio devolvem <think>...</think> ou
                     // prosa de pensamento no content; removido aqui, content
@@ -277,11 +278,12 @@ public class OpenAiCompatibleProvider implements IaProvider {
                     return conteudo;
                 }
 
-                log.warn("Resposta sem choices: {}", response.body());
-                return "NAO";
+                throw new IaProviderException("Resposta com erro ou sem choices", 422, true);
 
+            } else if (response.statusCode() == 404) {
+                throw new IaProviderException("Modelo nao encontrado", 404, true);
             } else if (response.statusCode() == 429) {
-                throw new IaProviderException("Rate limit: " + response.body(), 429, true);
+                throw new IaProviderException("Rate limit: " + RedatorSegredos.mascarar(response.body()), 429, true);
             } else {
                 // 403 aqui quase nunca e "credencial invalida": e o provedor
                 // dizendo que AQUELE modelo saiu do ar. Medido em producao:
@@ -303,7 +305,7 @@ public class OpenAiCompatibleProvider implements IaProvider {
                 // tem chave propria.
                 boolean saldoEsgotado = ehSaldoEsgotado(response.body());
                 throw new IaProviderException(
-                    "Erro " + response.statusCode() + ": " + response.body(),
+                    "Erro " + response.statusCode() + ": " + RedatorSegredos.mascarar(response.body()),
                     response.statusCode(),
                     response.statusCode() >= 500 || modeloIndisponivel || saldoEsgotado
                 );
@@ -455,7 +457,7 @@ public class OpenAiCompatibleProvider implements IaProvider {
             enviar("Responda apenas: OK", 10);
             return true;
         } catch (Exception e) {
-            log.warn("{} não disponível: {}", getNome(), e.getMessage());
+            log.warn("{} não disponível: {}", getNome(), RedatorSegredos.mensagemSegura(e));
             return false;
         }
     }

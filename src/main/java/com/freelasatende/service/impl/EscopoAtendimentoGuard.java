@@ -66,7 +66,7 @@ final class EscopoAtendimentoGuard {
 
     private static boolean escopoDesignConteudo(String texto) {
         return texto.contains("banner")
-            || texto.contains("logo")
+            || contemPalavra(texto, "logo")
             || texto.contains("logotipo")
             || texto.contains("identidade visual")
             || texto.contains("edicao de video")
