@@ -1,5 +1,6 @@
 package com.freelasatende.config;
 
+import java.net.URI;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
@@ -31,10 +32,21 @@ public class IaConfig {
     public String getApiKey() {
         // Propriedade direta vazia desativa a chave nos testes.
         if (apiKey != null) return apiKey;
-        // Mesma ordem de sempre; so que variavel vazia nao esconde a seguinte.
-        if (chaveAnthropic != null && !chaveAnthropic.isBlank()) return chaveAnthropic;
+        if (destinoOficial("api.anthropic.com") && chaveAnthropic != null && !chaveAnthropic.isBlank()) {
+            return chaveAnthropic;
+        }
         if (chavePrincipal != null && !chavePrincipal.isBlank()) return chavePrincipal;
-        return chaveOpenai == null || chaveOpenai.isBlank() ? "" : chaveOpenai;
+        return destinoOficial("api.openai.com") && chaveOpenai != null && !chaveOpenai.isBlank() ? chaveOpenai : "";
+    }
+
+    private boolean destinoOficial(String host) {
+        try {
+            URI destino = URI.create(getBaseUrl());
+            return "https".equalsIgnoreCase(destino.getScheme()) && host.equalsIgnoreCase(destino.getHost())
+                && destino.getRawUserInfo() == null && (destino.getPort() == -1 || destino.getPort() == 443);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     public String getBaseUrl() {

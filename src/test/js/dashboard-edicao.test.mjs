@@ -16,10 +16,10 @@ function painel() {
         document, clearTimeout() {}, setTimeout() {},
         localStorage: { getItem: key => storage.get(key), setItem: (k, v) => storage.set(k, v) },
         addEventListener(name, fn) { events[name] = fn; },
-        EventSource: class {
-            constructor(url) { this.url = url; streams.push(this); }
-            addEventListener(name, fn) { this[name] = fn; }
-            close() { this.closed = true; }
+        AbortController, TextDecoderStream,
+        fetch(url, options) {
+            streams.push({ url, ...options });
+            return new Promise(() => {});
         }
     });
     context.window = context;
@@ -78,6 +78,22 @@ test("polling mantém rascunho, seleção e foco apenas na mesma ação", async 
     assert.match(html, /Depois do envio/);
     assert.equal(elements.teachingContextText.value, "");
     assert.equal(elements.iaQuestionAnswerText.value, "resposta");
+    elements.teachingContextText.value = "antes";
+    const envio = context.registrarContextoEnsino("1");
+    elements.teachingContextText.value = "depois";
+    await envio;
+    assert.equal(elements.teachingContextText.value, "depois");
+    const resposta = context.responderDuvidaIa("1");
+    elements.iaQuestionRuleText.value = "nova regra";
+    await resposta;
+    assert.equal(elements.iaQuestionRuleText.value, "nova regra");
+    assert.equal(elements.iaQuestionAnswerText.value, "");
+    const anterior = context.registrarContextoEnsino("1");
+    action.id++;
+    await context.loadActions();
+    elements.teachingContextText.value = "depois";
+    await anterior;
+    assert.equal(elements.teachingContextText.value, "depois");
     action.id++;
     await context.loadActions();
     assert.equal(elements.teachingContextText.value, "");
@@ -92,7 +108,9 @@ test("403 paralelo compartilha prompt e reconecta SSE uma vez", async () => {
     elements.modoSistemaSelect = { value: "teste" };
     context.refreshCore = async () => {};
     const calls = [];
-    context.fetch = async (_, options) => {
+    const streamFetch = context.fetch;
+    context.fetch = async (url, options) => {
+        if (url.includes("/logs/stream")) return streamFetch(url, options);
         calls.push(options.method || "GET");
         return { ok: options.headers["X-Control-Token"] === "simulado", status: 403, json: () => ({}) };
     };
@@ -101,7 +119,9 @@ test("403 paralelo compartilha prompt e reconecta SSE uma vez", async () => {
     assert.equal(prompts, 1);
     assert.ok(storage.has("controleApiToken"));
     assert.equal(streams.length, 2);
-    assert.ok(streams[0].closed && streams[1].url.includes("?token="));
+    assert.ok(streams[0].signal.aborted);
+    assert.equal(streams[1].url, "/api/dashboard/logs/stream");
+    assert.equal(streams[1].headers["X-Control-Token"], "simulado");
 });
 
 for (const cancel of [true, false]) {
@@ -109,7 +129,7 @@ for (const cancel of [true, false]) {
         const { context } = painel();
         let calls = 0, prompts = 0;
         context.prompt = () => { prompts++; return cancel ? null : "simulado"; };
-        context.fetch = async () => { calls++; return { status: 403 }; };
+        context.fetch = async url => { if (url !== "/api/dashboard/logs/stream") calls++; return { status: 403 }; };
         await assert.rejects(context.fetchJson("/a"), /403/);
         await assert.rejects(context.fetchJson("/b"), /403/);
         assert.equal(prompts, 1);
@@ -122,16 +142,19 @@ test("falha total, sucesso parcial e erro do operador", async () => {
     context.renderOperationError = context.renderOpsError = () => {};
     context.fetchJson = async () => { throw Error("falha"); };
     await context.refreshCore();
-    assert.equal(elements.lastUpdate.textContent, "Falha ao atualizar");
+    assert.match(elements.lastUpdate.textContent, /pendências, modo do sistema/);
     context.loadModoSistema = async () => {};
+    await context.refreshCore();
+    assert.equal(elements.lastUpdate.textContent, "Falha ao atualizar visão geral, pendências, operações");
+    context.loadActions = context.loadOverview = context.loadOps = async () => {};
     await context.refreshCore();
     assert.match(elements.lastUpdate.textContent, /^Atualizado em/);
     events.unhandledrejection({ reason: Error("erro do operador") });
     assert.equal(elements.toast.textContent, "erro do operador");
 });
 
-test("SSE descarta linhas antigas", () => {
-    const { elements, streams, run } = painel();
+test("SSE descarta linhas antigas", async () => {
+    const { elements, context, run } = painel();
     const rows = [];
     elements.logsContainer = {
         querySelector: () => null,
@@ -139,8 +162,16 @@ test("SSE descarta linhas antigas", () => {
         get childElementCount() { return rows.length; },
         lastElementChild: { remove: () => rows.pop() }
     };
-    run('state.activeTab = "logs"; connectSSE()');
-    for (let i = 1; i <= 502; i++) streams[0].log({ data: JSON.stringify({ mensagem: String(i) }) });
+    context.fetch = async () => new Response(new ReadableStream({
+        start(controller) {
+            for (let i = 1; i <= 502; i++) {
+                controller.enqueue(new TextEncoder().encode("event:log\r\nda"));
+                controller.enqueue(new TextEncoder().encode('ta:{"mensagem":"' + i + '"}\r\n\r\n'));
+            }
+            controller.close();
+        }
+    }));
+    await run('state.activeTab = "logs"; connectSSE()');
     assert.equal(rows.length, 500);
     assert.match(rows.at(-1), />3<\/p>/);
 });

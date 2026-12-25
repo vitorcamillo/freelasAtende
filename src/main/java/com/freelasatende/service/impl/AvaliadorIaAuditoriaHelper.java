@@ -23,12 +23,11 @@ final class AvaliadorIaAuditoriaHelper {
         JsonNode node = objectMapper.readTree(json);
 
         int escala = escalaBeneficios(node);
-        boolean escalaZeroADez = escala == 10;
-        int naturalidade = scoreBeneficio(node, "naturalidade", base.getScoreNaturalidade(), escalaZeroADez);
-        int clareza = scoreBeneficio(node, "clareza", base.getScoreClareza(), escalaZeroADez);
-        int risco = Math.max(scoreRisco(node, "risco", base.getScoreRisco(), escala), base.getScoreRisco());
-        int duplicidade = Math.max(scoreRisco(node, "duplicidade", base.getScoreDuplicidade(), escala), base.getScoreDuplicidade());
-        int confianca = scoreBeneficio(node, "confianca", base.getScoreConfianca(), escalaZeroADez);
+        int naturalidade = scoreNormalizado(node, "naturalidade", base.getScoreNaturalidade(), escala);
+        int clareza = scoreNormalizado(node, "clareza", base.getScoreClareza(), escala);
+        int risco = Math.max(scoreNormalizado(node, "risco", base.getScoreRisco(), escala), base.getScoreRisco());
+        int duplicidade = Math.max(scoreNormalizado(node, "duplicidade", base.getScoreDuplicidade(), escala), base.getScoreDuplicidade());
+        int confianca = scoreNormalizado(node, "confianca", base.getScoreConfianca(), escala);
         String decisao = decisaoAuditoria(node.path("decisao").asText(base.getDecisaoRecomendada()), naturalidade, clareza, risco, duplicidade, confianca);
         String comentario = node.path("comentario").asText(base.getComentario());
 
@@ -163,6 +162,7 @@ final class AvaliadorIaAuditoriaHelper {
         ).stream().filter(v -> v >= 0).toList();
 
         double maior = beneficios.stream().mapToDouble(Double::doubleValue).max().orElse(0);
+        if (maior > 0 && maior <= 1) return 0; // Escala ambígua, preservar a avaliação determinística.
         if (maior > 1 && maior <= 5) {
             return 5;
         }
@@ -173,35 +173,13 @@ final class AvaliadorIaAuditoriaHelper {
         return node.path(campo).isNumber() ? node.path(campo).asDouble() : -1;
     }
 
-    private static int scoreBeneficio(JsonNode node, String campo, Integer fallback, boolean escalaZeroADez) {
+    private static int scoreNormalizado(JsonNode node, String campo, Integer fallback, int escala) {
         if (!node.path(campo).isNumber()) {
             return fallback != null ? fallback : 0;
         }
         double valor = node.path(campo).asDouble();
-        if (valor > 0 && valor <= 1) {
-            return fallback != null ? fallback : (int) Math.round(valor * 100);
-        }
-        if (valor > 1 && valor <= 5) {
-            return clampScore((int) Math.round(valor * 20));
-        }
-        if (escalaZeroADez && valor > 5 && valor <= 10) {
-            return clampScore((int) Math.round(valor * 10));
-        }
-        return clampScore((int) Math.round(valor));
-    }
-
-    private static int scoreRisco(JsonNode node, String campo, Integer fallback, int escala) {
-        if (!node.path(campo).isNumber()) {
-            return fallback != null ? fallback : 0;
-        }
-        double valor = node.path(campo).asDouble();
-        if (escala == 5 && valor > 1 && valor <= 5) {
-            return clampScore((int) Math.round(valor * 20));
-        }
-        if (escala == 10 && valor > 1 && valor <= 10) {
-            return clampScore((int) Math.round(valor * 10));
-        }
-        return clampScore((int) Math.round(valor));
+        if (escala == 0 && valor > 0 && valor <= 1) return fallback != null ? fallback : 0;
+        return clampScore((int) Math.round(escala > 0 && valor <= escala ? valor * 100 / escala : valor));
     }
 
     private static int clampScore(int valor) {

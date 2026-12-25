@@ -20,12 +20,17 @@ materialize_secret_file() (
 
 persistir_origem() (
   origem="$2.origem.sha256"
-  hash="$(printf '%s' "$value" | sha256sum)"
-  hash="${hash%% *}"
+  if [ "${3:-}" = bundle ]; then
+    hash="$(sha256sum < "$1")"
+    hash="auth:${hash%% *}"
+  else
+    hash="$(printf '%s' "$value" | sha256sum)"
+    hash="${hash%% *}"
+  fi
   instalar=sim
   if [ -f "$2" ]; then
     chmod 600 "$2"
-    if [ ! -f "$origem" ]; then
+    if [ ! -f "$origem" ] || { [ "${3:-}" = bundle ] && ! grep -q '^auth:' "$origem"; }; then
       # Primeiro deploy com hash: a sessao local pode ser mais recente.
       instalar=nao
     elif [ "$(cat "$origem")" = "$hash" ]; then
@@ -71,7 +76,7 @@ materialize_codex_bundle() (
     esac
     destino="$2/${arquivo#"$staging"/}"
     mkdir -p "$(dirname "$destino")"
-    persistir_origem "$arquivo" "$destino"
+    persistir_origem "$arquivo" "$destino" bundle
   done
   # Demais arquivos das contas (ex.: config.toml) entram so quando faltam.
   if [ -d "$staging/accounts" ]; then

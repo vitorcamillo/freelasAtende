@@ -17,6 +17,12 @@ class EscalaDeRiscoAuditoriaTest {
 
     @Test
     void riscoSegueEscalaDosBeneficios() throws Exception {
+        var mista = parse("""
+            {"naturalidade":9,"clareza":4,"confianca":8,"risco":4}
+            """);
+        assertEquals(40, mista.getScoreClareza());
+        assertEquals(40, mista.getScoreRisco());
+        assertEquals(4, parse("{\"clareza\":4,\"naturalidade\":90}").getScoreClareza());
         var longa = parse("""
             {"clareza":90,"naturalidade":88,"risco":5,"duplicidade":4}
             """);

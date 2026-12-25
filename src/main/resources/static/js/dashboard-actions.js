@@ -412,14 +412,15 @@ async function focarAcao(id) {
 
 async function registrarContextoEnsino(id) {
     const field = $("teachingContextText");
-    const texto = field?.value?.trim() || "";
+    const original = field?.value || "";
+    const texto = original.trim();
     if (!texto) {
         showToast("Escreva uma orientação para a IA aprender neste projeto.");
         field?.focus();
         return;
     }
     const result = await postJson(`/api/controle/acoes/${id}/contexto`, { texto });
-    descartarCamposEnviados("teachingContextText");
+    descartarCamposEnviados(id, { teachingContextText: original });
     showToast(result.mensagem || "Orientação salva e ação mantida pendente.");
     await refreshCore();
 }
@@ -427,15 +428,16 @@ async function registrarContextoEnsino(id) {
 async function responderDuvidaIa(id) {
     const answerField = $("iaQuestionAnswerText");
     const ruleField = $("iaQuestionRuleText");
-    const resposta = answerField?.value?.trim() || "";
-    const regra = ruleField?.value?.trim() || "";
+    const enviados = { iaQuestionAnswerText: answerField?.value || "", iaQuestionRuleText: ruleField?.value || "" };
+    const resposta = enviados.iaQuestionAnswerText.trim();
+    const regra = enviados.iaQuestionRuleText.trim();
     if (!resposta) {
         showToast("Responda a dúvida da IA antes de reprocessar.");
         answerField?.focus();
         return;
     }
     const result = await postJson(`/api/controle/acoes/${id}/responder-duvida`, { resposta, regra });
-    descartarCamposEnviados("iaQuestionAnswerText", "iaQuestionRuleText");
+    descartarCamposEnviados(id, enviados);
     showToast(result.mensagem || "Resposta salva e mensagem mantida pendente.");
     await refreshCore();
 }

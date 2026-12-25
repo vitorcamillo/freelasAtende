@@ -40,10 +40,11 @@ let detailDefaults = {};
 let detailId;
 
 // Depois de enviado, o texto nao pode voltar ao campo na proxima atualizacao.
-function descartarCamposEnviados(...ids) {
-    for (const id of ids) {
+function descartarCamposEnviados(actionId, enviados) {
+    if (String(detailId) !== String(actionId) || String(state.selectedId) !== String(actionId)) return;
+    for (const [id, valor] of Object.entries(enviados)) {
         const field = $(id);
-        if (field) field.value = detailDefaults[id] ?? "";
+        if (field?.value === valor) field.value = detailDefaults[id] ?? "";
     }
 }
 

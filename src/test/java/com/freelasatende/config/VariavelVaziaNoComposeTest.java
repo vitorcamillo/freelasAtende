@@ -37,11 +37,29 @@ class VariavelVaziaNoComposeTest {
         assertEquals("a", ia().getApiKey());
         assertEquals("https://api.openai.com/v1", ia().getBaseUrl());
         env.setProperty("ANTHROPIC_AUTH_TOKEN", "c");
+        assertEquals("a", ia().getApiKey());
+        env.setProperty("IA_BASE_URL", "https://api.anthropic.com/v1");
         assertEquals("c", ia().getApiKey());
+        env.setProperty("IA_BASE_URL", "");
         env.setProperty("ANTHROPIC_AUTH_TOKEN", " ");
         env.setProperty("IA_API_KEY", " ");
         assertEquals("b", ia().getApiKey());
         env.setProperty("OPENAI_API_KEY", "");
+        assertEquals("", ia().getApiKey());
+    }
+
+    @Test
+    void restringeChavesAoDestino() {
+        env.withProperty("OPENAI_API_KEY", "b").withProperty("ANTHROPIC_AUTH_TOKEN", "c");
+        for (String url : new String[]{"https://externo.test", "https://api.openai.com.externo.test",
+                "http://api.openai.com", "https://api.openai.com:8443", "https://api.anthropic.com@externo.test"}) {
+            env.setProperty("IA_BASE_URL", url);
+            assertEquals("", ia().getApiKey());
+        }
+        env.setProperty("IA_BASE_URL", "https://api.openai.com/v1");
+        assertEquals("b", ia().getApiKey());
+        env.setProperty("IA_BASE_URL", "https://api.anthropic.com/v1");
+        env.setProperty("ANTHROPIC_AUTH_TOKEN", "");
         assertEquals("", ia().getApiKey());
     }
 

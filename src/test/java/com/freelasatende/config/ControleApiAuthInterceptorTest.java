@@ -72,7 +72,7 @@ class ControleApiAuthInterceptorTest {
     }
 
     @Test
-    void devePermitirRotaSseDeLogsWithQueryParamTokenValido() throws Exception {
+    void deveBloquearRotaSseDeLogsWithQueryParamTokenValido() throws Exception {
         ControleApiAuthInterceptor interceptor = new ControleApiAuthInterceptor("segredo");
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr("203.0.113.10");
@@ -80,8 +80,8 @@ class ControleApiAuthInterceptorTest {
         request.setParameter("token", "segredo");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertTrue(interceptor.preHandle(request, response, new Object()));
-        assertEquals(200, response.getStatus());
+        assertEquals(false, interceptor.preHandle(request, response, new Object()));
+        assertEquals(403, response.getStatus());
     }
 
     @Test

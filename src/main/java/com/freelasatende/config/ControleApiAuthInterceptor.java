@@ -22,12 +22,6 @@ public class ControleApiAuthInterceptor implements HandlerInterceptor {
         "localhost"
     );
 
-    /**
-     * Unica rota que aceita token por query param: o EventSource do painel
-     * (SSE) nao envia headers, entao X-Control-Token/Bearer nao chegam nela.
-     */
-    private static final String ROTA_SSE_LOGS = "/api/dashboard/logs/stream";
-
     private final String apiToken;
 
     public ControleApiAuthInterceptor(@Value("${controle.api-token:}") String apiToken) {
@@ -53,14 +47,8 @@ public class ControleApiAuthInterceptor implements HandlerInterceptor {
             return true;
         }
         String authorization = request.getHeader("Authorization");
-        if (authorization != null && authorization.startsWith("Bearer ")
-            && tokenConfere(authorization.substring("Bearer ".length()).trim())) {
-            return true;
-        }
-        // Query param ?token= vale SOMENTE na rota SSE de logs; comparacao em
-        // tempo constante pelo mesmo tokenConfere dos headers.
-        return ROTA_SSE_LOGS.equals(request.getRequestURI())
-            && tokenConfere(request.getParameter("token"));
+        return authorization != null && authorization.startsWith("Bearer ")
+            && tokenConfere(authorization.substring("Bearer ".length()).trim());
     }
 
     private boolean tokenConfere(String valor) {

@@ -60,10 +60,11 @@ function initialTab() {
 
 async function refreshCore() {
     const results = await Promise.allSettled([loadOverview(), loadActions(), loadModoSistema(), loadOps()]);
-    const success = results.some(result => result.status === "fulfilled" && result.value !== false);
-    $("lastUpdate").textContent = success
-        ? "Atualizado em " + new Date().toLocaleTimeString("pt-BR")
-        : "Falha ao atualizar";
+    const sections = ["visão geral", "pendências", "modo do sistema", "operações"];
+    const failed = sections.filter((_, i) => results[i].status === "rejected" || results[i].value === false);
+    $("lastUpdate").textContent = failed.length
+        ? "Falha ao atualizar " + failed.join(", ")
+        : "Atualizado em " + new Date().toLocaleTimeString("pt-BR");
 }
 
 async function loadModoSistema() {

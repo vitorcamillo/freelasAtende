@@ -28,42 +28,66 @@ function renderLogLine(log) {
     `;
 }
 
-function connectSSE() {
-    if (!window.EventSource) {
-        $("sseStatusText").textContent = "Logs via polling";
-        $("sseStatusText").className = "chip chip-yellow ml-auto";
-        return;
-    }
-    // EventSource nao envia headers: o backend aceita ?token= somente nesta rota.
-    const token = controleToken();
-    const url = token
-        ? "/api/dashboard/logs/stream?token=" + encodeURIComponent(token)
-        : "/api/dashboard/logs/stream";
-    state.eventSource?.close();
-    state.eventSource = new EventSource(url);
-    state.eventSource.onopen = () => {
-        $("sseStatusText").textContent = "Logs ao vivo";
-        $("sseStatusText").className = "chip chip-green ml-auto";
-    };
-    state.eventSource.addEventListener("log", (event) => {
-        try {
-            const log = JSON.parse(event.data);
-            if (state.activeTab === "logs") {
-                const container = $("logsContainer");
-                if (container.querySelector(".muted")) {
-                    container.innerHTML = "";
-                }
-                container.insertAdjacentHTML("afterbegin", renderLogLine(log));
-                while (container.childElementCount > 500) container.lastElementChild.remove();
-            }
-        } catch (error) {
-            console.debug("Log SSE inválido");
+async function connectSSE() {
+    state.eventSource?.abort();
+    const controller = new AbortController();
+    state.eventSource = controller;
+    const status = $("sseStatusText");
+    try {
+        const response = await fetch("/api/dashboard/logs/stream", {
+            headers: authHeaders({ Accept: "text/event-stream" }),
+            signal: controller.signal,
+            redirect: "error"
+        });
+        if (response.status === 403) {
+            status.textContent = "Logs sem autorização";
+            status.className = "chip chip-yellow ml-auto";
+            return;
         }
-    });
-    state.eventSource.onerror = () => {
-        $("sseStatusText").textContent = "Logs instáveis";
-        $("sseStatusText").className = "chip chip-yellow ml-auto";
-    };
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        if (controller.signal.aborted) return;
+        status.textContent = "Logs ao vivo";
+        status.className = "chip chip-green ml-auto";
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buffer = "";
+        while (!controller.signal.aborted) {
+            const { value, done } = await reader.read();
+            if (done || controller.signal.aborted) break;
+            const events = (buffer + value).split(/\r?\n\r?\n/);
+            buffer = events.pop();
+            for (const event of events) {
+                const lines = event.split(/\r?\n/);
+                if (lines.some(line => /^event: *log$/.test(line))) {
+                    appendLog(lines.filter(line => line.startsWith("data:"))
+                        .map(line => line.slice(5)).join("\n"));
+                }
+            }
+        }
+    } catch (error) {
+        if (controller.signal.aborted) return;
+    }
+    if (controller.signal.aborted) return;
+    status.textContent = "Logs instáveis";
+    status.className = "chip chip-yellow ml-auto";
+    window.setTimeout(() => {
+        if (!controller.signal.aborted) connectSSE();
+    }, 3000);
+}
+
+function appendLog(data) {
+    try {
+        const log = JSON.parse(data);
+        if (state.activeTab === "logs") {
+            const container = $("logsContainer");
+            if (container.querySelector(".muted")) {
+                container.innerHTML = "";
+            }
+            container.insertAdjacentHTML("afterbegin", renderLogLine(log));
+            while (container.childElementCount > 500) container.lastElementChild.remove();
+        }
+    } catch (error) {
+        console.debug("Log SSE inválido");
+    }
 }
 
 async function carregarConversasInbox() {
