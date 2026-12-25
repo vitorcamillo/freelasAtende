@@ -1,6 +1,7 @@
 package com.freelasatende.service.impl;
 
 import com.freelasatende.model.entity.MlLabAgent;
+import com.freelasatende.util.RedatorSegredos;
 import com.freelasatende.model.entity.MlLabCycle;
 import com.freelasatende.model.entity.MlLabRuleCandidate;
 import com.freelasatende.model.entity.MlLabRun;
@@ -85,17 +86,20 @@ final class MlLabCycleRunner {
             .dataCriacao(LocalDateTime.now())
             .build());
 
-        MlLabRun latestRunState = buscarRun(run.getId());
-        run.setStatus(latestRunState.getStatus());
-        run.setCiclosConcluidos(numero);
-        if (winner.score() >= run.getBestScore()) {
-            run.setBestAgentKey(winner.agentKey());
-            run.setBestScore(winner.score());
-        }
-        run.setDataAtualizacao(LocalDateTime.now());
-        runRepository.save(run);
-        if (numero < run.getTotalCiclos() && numero % EVOLUTION_INTERVAL == 0) {
-            evolutionEngine.evoluirPopulacao(run, numero, winner, artifactWriter);
+        synchronized (runRepository) {
+            MlLabRun latestRunState = buscarRun(run.getId());
+            run.setStatus(latestRunState.getStatus());
+            run.setCiclosConcluidos(numero);
+            if (winner.score() >= run.getBestScore()) {
+                run.setBestAgentKey(winner.agentKey());
+                run.setBestScore(winner.score());
+            }
+            run.setDataAtualizacao(LocalDateTime.now());
+            runRepository.save(run);
+            if (run.getStatus() == MlLabRunStatus.RODANDO
+                && numero < run.getTotalCiclos() && numero % EVOLUTION_INTERVAL == 0) {
+                evolutionEngine.evoluirPopulacao(run, numero, winner, artifactWriter);
+            }
         }
         if (numero == 1 || numero % 10 == 0 || numero == run.getTotalCiclos()) {
             artifactWriter.accept("cycle-" + numero + ".json", Map.of(
@@ -158,7 +162,7 @@ final class MlLabCycleRunner {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Ciclo interrompido durante execucao paralela", e);
         } catch (Exception e) {
-            throw new IllegalStateException("Falha na execucao paralela do ciclo " + numero + ": " + e.getMessage(), e);
+            throw new IllegalStateException("Falha na execucao paralela do ciclo " + numero + ": " + RedatorSegredos.mensagemSegura(e), e);
         } finally {
             pool.shutdownNow();
         }

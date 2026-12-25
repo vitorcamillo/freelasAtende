@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.freelasatende.model.dto.MlLabDtos;
 import com.freelasatende.model.entity.Aprendizado;
 import com.freelasatende.model.entity.MlLabAgent;
+import com.freelasatende.util.RedatorSegredos;
 import com.freelasatende.model.entity.MlLabRuleCandidate;
 import com.freelasatende.model.entity.MlLabRun;
 import com.freelasatende.model.enums.MlLabRunStatus;
@@ -49,6 +50,8 @@ public class MlLabServiceImpl implements MlLabService {
     private static final int DEFAULT_REPECHAGE_COUNT = 9;
     private static final int DEFAULT_CHILD_PROTECTION_CYCLES = 2;
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
     private final MlLabRunRepository runRepository;
     private final MlLabAgentRepository agentRepository;
     private final MlLabCycleRepository cycleRepository;
@@ -192,32 +195,34 @@ public class MlLabServiceImpl implements MlLabService {
     }
 
     @Override
-    @Transactional
     public MlLabDtos.ActionResult iniciarRun(Long id) {
-        MlLabRun run = buscarRun(id);
-        if (run.getStatus() == MlLabRunStatus.CONCLUIDO) {
-            return resultado(true, "Run ja concluido.", mapOverview(run));
-        }
-        if (agentRepository.countByRunId(id) != AGENT_COUNT) {
-            throw new IllegalStateException("Run precisa ter exatamente 30 agentes antes de iniciar.");
-        }
-        if (run.isRealIaEnabled() && !iaProvider.estaDisponivel()) {
-            run.setStatus(MlLabRunStatus.ERRO);
-            run.setErro("IA real habilitada, mas provider indisponivel: " + run.getIaProviderName() + "/" + run.getIaModelName());
-            run.setDataAtualizacao(LocalDateTime.now());
-            runRepository.save(run);
-            return resultado(false, run.getErro(), mapOverview(run));
-        }
-
-        run.setStatus(MlLabRunStatus.RODANDO);
-        run.setErro(null);
-        run.setDataAtualizacao(LocalDateTime.now());
-        runRepository.save(run);
-
-        if (run.isRealIaEnabled()) {
-            if (!runningRuns.add(id)) {
+        MlLabRun run;
+        synchronized (runRepository) {
+            run = buscarEstadoAtual(id);
+            if (runningRuns.contains(id)) {
                 return resultado(true, "Run real ja esta rodando em background.", mapOverview(run));
             }
+            if (run.getStatus() == MlLabRunStatus.CONCLUIDO) {
+                return resultado(true, "Run ja concluido.", mapOverview(run));
+            }
+            if (agentRepository.countByRunId(id) != AGENT_COUNT) {
+                throw new IllegalStateException("Run precisa ter exatamente 30 agentes antes de iniciar.");
+            }
+            if (run.isRealIaEnabled() && !iaProvider.estaDisponivel()) {
+                run.setStatus(MlLabRunStatus.ERRO);
+                run.setErro("IA real habilitada, mas provider indisponivel: " + run.getIaProviderName() + "/" + run.getIaModelName());
+                run.setDataAtualizacao(LocalDateTime.now());
+                runRepository.save(run);
+                return resultado(false, run.getErro(), mapOverview(run));
+            }
+
+            run.setStatus(MlLabRunStatus.RODANDO);
+            run.setErro(null);
+            run.setDataAtualizacao(LocalDateTime.now());
+            runRepository.save(run);
+            if (run.isRealIaEnabled()) runningRuns.add(id);
+        }
+        if (run.isRealIaEnabled()) {
             agendarExecucaoAposCommit(id);
             return resultado(true, "Run real iniciado em background. Acompanhe no dashboard.", mapOverview(run));
         }
@@ -253,21 +258,21 @@ public class MlLabServiceImpl implements MlLabService {
     }
 
     private MlLabDtos.ActionResult executarRun(Long id) {
-        MlLabRun run = buscarRun(id);
+        MlLabRun run;
         try {
-            if (run.getStatus() == MlLabRunStatus.CRIADO) {
-                run.setStatus(MlLabRunStatus.RODANDO);
-            }
             MlLabCorpusService.Snapshot corpus = corpusService.carregar();
-            run.setCorpusSummary(corpus.summary());
-            run.setDataAtualizacao(LocalDateTime.now());
-            runRepository.save(run);
+            synchronized (runRepository) {
+                run = buscarEstadoAtual(id);
+                if (interrompido(run)) return interrupcao(run);
+                run.setCorpusSummary(corpus.summary());
+                run.setDataAtualizacao(LocalDateTime.now());
+                runRepository.save(run);
+            }
             List<String> cenarios = cycleRunner().gerarCenarios(corpus.summary());
             for (int ciclo = run.getCiclosConcluidos() + 1; ciclo <= run.getTotalCiclos(); ciclo++) {
-                run = buscarRun(id);
-                if (run.getStatus() == MlLabRunStatus.PAUSADO || run.getStatus() == MlLabRunStatus.PARADO) {
-                    return resultado(true, "Run interrompido em estado " + run.getStatus() + ".", mapOverview(run));
-                }
+                run = buscarEstadoAtual(id);
+                if (interrompido(run)) return interrupcao(run);
+                if (entityManager != null) entityManager.detach(run);
                 MlLabRun runAtual = run;
                 cycleRunner().executarCiclo(
                     run,
@@ -277,50 +282,58 @@ public class MlLabServiceImpl implements MlLabService {
                     (filename, payload) -> salvarArtefato(runAtual, filename, payload)
                 );
             }
-            run = buscarRun(id);
-            // CONCLUIDO implica que o laco acima terminou todos os ciclos. Reforcar
-            // a invariavel evita persistir status terminal com contador obsoleto
-            // quando o start transacional e o worker rapido se intercalam.
-            run.setCiclosConcluidos(run.getTotalCiclos());
-            run.setStatus(MlLabRunStatus.CONCLUIDO);
-            run.setDataAtualizacao(LocalDateTime.now());
-            runRepository.save(run);
+            synchronized (runRepository) {
+                run = buscarEstadoAtual(id);
+                if (interrompido(run)) return interrupcao(run);
+                run.setCiclosConcluidos(run.getTotalCiclos());
+                run.setStatus(MlLabRunStatus.CONCLUIDO);
+                run.setDataAtualizacao(LocalDateTime.now());
+                runRepository.save(run);
+            }
             salvarArtefato(run, "final-overview.json", mapOverview(run));
             salvarArtefato(run, "final-trained-agents.json", resumoFinalAgentes(run.getId()));
             return resultado(true, "Run concluido com 30 agentes e " + run.getTotalCiclos() + " ciclos.", mapOverview(run));
         } catch (Exception e) {
-            log.error("Erro no ML Lab run {}: {}", id, e.getMessage(), e);
-            run = buscarRun(id);
-            run.setStatus(MlLabRunStatus.ERRO);
-            run.setErro(e.getMessage());
-            run.setDataAtualizacao(LocalDateTime.now());
-            runRepository.save(run);
-            return resultado(false, "Run falhou: " + e.getMessage(), mapOverview(run));
+            String erro = RedatorSegredos.mensagemSegura(e);
+            log.error("Erro no ML Lab run {}: {}", id, erro);
+            synchronized (runRepository) {
+                run = buscarEstadoAtual(id);
+                if (interrompido(run)) return interrupcao(run);
+                run.setStatus(MlLabRunStatus.ERRO);
+                run.setErro(erro);
+                run.setDataAtualizacao(LocalDateTime.now());
+                runRepository.save(run);
+            }
+            return resultado(false, "Run falhou: " + erro, mapOverview(run));
         }
     }
 
     @Override
-    @Transactional
     public MlLabDtos.ActionResult pausarRun(Long id) {
-        MlLabRun run = buscarRun(id);
-        MlLabGuardas.exigirRunEmExecucaoParaPausar(run);
-        if (run.getStatus() != MlLabRunStatus.CONCLUIDO) {
-            run.setStatus(MlLabRunStatus.PAUSADO);
-            run.setDataAtualizacao(LocalDateTime.now());
-            runRepository.save(run);
+        MlLabRun run;
+        synchronized (runRepository) {
+            run = buscarEstadoAtual(id);
+            MlLabGuardas.exigirRunEmExecucaoParaPausar(run);
+            if (run.getStatus() != MlLabRunStatus.CONCLUIDO) {
+                run.setStatus(MlLabRunStatus.PAUSADO);
+                run.setDataAtualizacao(LocalDateTime.now());
+                runRepository.save(run);
+            }
         }
         return resultado(true, "Run pausado. Nenhum envio externo existe neste laboratorio.", mapOverview(run));
     }
 
     @Override
-    @Transactional
     public MlLabDtos.ActionResult pararRun(Long id) {
-        MlLabRun run = buscarRun(id);
-        MlLabGuardas.exigirRunNaoParadoParaParar(run);
-        if (run.getStatus() != MlLabRunStatus.CONCLUIDO) {
-            run.setStatus(MlLabRunStatus.PARADO);
-            run.setDataAtualizacao(LocalDateTime.now());
-            runRepository.save(run);
+        MlLabRun run;
+        synchronized (runRepository) {
+            run = buscarEstadoAtual(id);
+            MlLabGuardas.exigirRunNaoParadoParaParar(run);
+            if (run.getStatus() != MlLabRunStatus.CONCLUIDO) {
+                run.setStatus(MlLabRunStatus.PARADO);
+                run.setDataAtualizacao(LocalDateTime.now());
+                runRepository.save(run);
+            }
         }
         return resultado(true, "Run parado. Estado preservado para auditoria.", mapOverview(run));
     }
@@ -455,8 +468,21 @@ public class MlLabServiceImpl implements MlLabService {
             Files.createDirectories(dir);
             objectMapper.writerWithDefaultPrettyPrinter().writeValue(dir.resolve(filename).toFile(), payload);
         } catch (Exception e) {
-            log.warn("Nao foi possivel salvar artefato ML Lab {}: {}", filename, e.getMessage());
+            log.warn("Nao foi possivel salvar artefato ML Lab {}: {}", filename, RedatorSegredos.mensagemSegura(e));
         }
+    }
+
+    private MlLabRun buscarEstadoAtual(Long id) {
+        // Evita reutilizar o status da requisicao com Open EntityManager in View.
+        if (entityManager != null) entityManager.detach(entityManager.getReference(MlLabRun.class, id));
+        return buscarRun(id);
+    }
+    private boolean interrompido(MlLabRun run) {
+        return run.getStatus() == MlLabRunStatus.PAUSADO || run.getStatus() == MlLabRunStatus.PARADO;
+    }
+
+    private MlLabDtos.ActionResult interrupcao(MlLabRun run) {
+        return resultado(true, "Run interrompido em estado " + run.getStatus() + ".", mapOverview(run));
     }
 
     private MlLabRun buscarRun(Long id) {
