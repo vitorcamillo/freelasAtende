@@ -1,5 +1,6 @@
 package com.freelasatende.service.impl;
 
+import com.freelasatende.util.RedatorSegredos;
 import com.freelasatende.config.TelegramConfig;
 import com.freelasatende.config.OperacaoDefaults;
 import com.freelasatende.model.dto.ProjetoInteresseResumoDTO;
@@ -193,6 +194,15 @@ public class TelegramServiceImpl implements TelegramService {
     }
 
     private Envio tentarEnvio(String texto, JsonNode replyMarkup) {
+        boolean cortado = texto != null && texto.length() > 4096;
+        if (cortado) {
+            String aviso = "\n[Mensagem cortada]";
+            int fim = 4096 - aviso.length();
+            if (Character.isHighSurrogate(texto.charAt(fim - 1))) {
+                fim--;
+            }
+            texto = texto.substring(0, fim) + aviso;
+        }
         if (deveSimularEnvioTelegram()) {
             log.info(
                 "TELEGRAM_SIMULADO motivo={} replyMarkup={} preview=\"{}\"",
@@ -203,12 +213,14 @@ public class TelegramServiceImpl implements TelegramService {
             return new Envio(true, null);
         }
         try {
-            String url = TELEGRAM_API + telegramConfig.getBotToken() + "/sendMessage";
+            String url = TELEGRAM_API + telegramConfig.getBotToken().trim() + "/sendMessage";
 
             ObjectNode body = objectMapper.createObjectNode();
             body.put("chat_id", telegramConfig.getChatId());
             body.put("text", texto);
-            body.put("parse_mode", "Markdown");
+            if (!cortado) {
+                body.put("parse_mode", "Markdown");
+            }
             body.put("disable_web_page_preview", true);
             if (replyMarkup != null) {
                 body.set("reply_markup", replyMarkup);
@@ -232,16 +244,16 @@ public class TelegramServiceImpl implements TelegramService {
                 log.trace("Mensagem Telegram enviada com sucesso");
                 return new Envio(true, extrairMessageId(response.body()));
             } else {
-                log.error("Erro Telegram: {} - {}", response.statusCode(), response.body());
+                log.error("Erro Telegram: {} - {}", response.statusCode(), RedatorSegredos.mascarar(response.body()));
 
                 // Se falhar com Markdown, tentar sem formatação
-                if (response.statusCode() == 400) {
+                if (!cortado && response.statusCode() == 400) {
                     return enviarMensagemSemFormatacao(texto, replyMarkup);
                 }
             }
 
         } catch (Exception e) {
-            log.error("Erro ao enviar mensagem Telegram: {}", e.getMessage());
+            log.error("Erro ao enviar mensagem Telegram: {}", RedatorSegredos.mensagemSegura(e));
         }
         return new Envio(false, null);
     }
@@ -260,7 +272,7 @@ public class TelegramServiceImpl implements TelegramService {
             return new Envio(true, null);
         }
         try {
-            String url = TELEGRAM_API + telegramConfig.getBotToken() + "/sendMessage";
+            String url = TELEGRAM_API + telegramConfig.getBotToken().trim() + "/sendMessage";
 
             ObjectNode body = objectMapper.createObjectNode();
             body.put("chat_id", telegramConfig.getChatId());
@@ -284,11 +296,11 @@ public class TelegramServiceImpl implements TelegramService {
                 log.trace("Mensagem Telegram enviada sem Markdown com sucesso");
                 return new Envio(true, extrairMessageId(response.body()));
             } else {
-                log.error("Falha ao enviar Telegram sem Markdown: {} - {}", response.statusCode(), response.body());
+                log.error("Falha ao enviar Telegram sem Markdown: {} - {}", response.statusCode(), RedatorSegredos.mascarar(response.body()));
             }
 
         } catch (Exception e) {
-            log.error("Falha total ao enviar Telegram: {}", e.getMessage());
+            log.error("Falha total ao enviar Telegram: {}", RedatorSegredos.mensagemSegura(e));
         }
         return new Envio(false, null);
     }
@@ -299,7 +311,7 @@ public class TelegramServiceImpl implements TelegramService {
             JsonNode id = node.path("result").path("message_id");
             return id.isNumber() ? id.asLong() : null;
         } catch (Exception e) {
-            log.debug("Nao foi possivel extrair message_id do Telegram: {}", e.getMessage());
+            log.debug("Nao foi possivel extrair message_id do Telegram: {}", RedatorSegredos.mensagemSegura(e));
             return null;
         }
     }
@@ -314,7 +326,7 @@ public class TelegramServiceImpl implements TelegramService {
         }
         try {
             String url = String.format("%s%s/getUpdates?offset=%d&timeout=5",
-                TELEGRAM_API, telegramConfig.getBotToken(), offset);
+                TELEGRAM_API, telegramConfig.getBotToken().trim(), offset);
 
             HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
@@ -334,7 +346,7 @@ public class TelegramServiceImpl implements TelegramService {
             log.debug("Telegram getUpdates retornou HTTP {}", response.statusCode());
 
         } catch (Exception e) {
-            log.debug("Erro ao obter updates Telegram: {}", e.getMessage());
+            log.debug("Erro ao obter updates Telegram: {}", RedatorSegredos.mensagemSegura(e));
         }
         return null;
     }
@@ -350,7 +362,7 @@ public class TelegramServiceImpl implements TelegramService {
             return;
         }
         try {
-            String url = TELEGRAM_API + telegramConfig.getBotToken() + "/answerCallbackQuery";
+            String url = TELEGRAM_API + telegramConfig.getBotToken().trim() + "/answerCallbackQuery";
 
             ObjectNode body = objectMapper.createObjectNode();
             body.put("callback_query_id", callbackQueryId);
@@ -366,7 +378,7 @@ public class TelegramServiceImpl implements TelegramService {
 
             getHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
         } catch (Exception e) {
-            log.debug("Falha ao responder callback Telegram: {}", e.getMessage());
+            log.debug("Falha ao responder callback Telegram: {}", RedatorSegredos.mensagemSegura(e));
         }
     }
 
@@ -384,7 +396,7 @@ public class TelegramServiceImpl implements TelegramService {
             return;
         }
         try {
-            String url = TELEGRAM_API + telegramConfig.getBotToken() + "/deleteMessage";
+            String url = TELEGRAM_API + telegramConfig.getBotToken().trim() + "/deleteMessage";
 
             ObjectNode body = objectMapper.createObjectNode();
             body.put("chat_id", chatId);
@@ -399,10 +411,10 @@ public class TelegramServiceImpl implements TelegramService {
 
             HttpResponse<String> response = getHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
-                log.debug("Telegram deleteMessage retornou HTTP {}: {}", response.statusCode(), response.body());
+                log.debug("Telegram deleteMessage retornou HTTP {}: {}", response.statusCode(), RedatorSegredos.mascarar(response.body()));
             }
         } catch (Exception e) {
-            log.debug("Falha ao apagar mensagem Telegram: {}", e.getMessage());
+            log.debug("Falha ao apagar mensagem Telegram: {}", RedatorSegredos.mensagemSegura(e));
         }
     }
 

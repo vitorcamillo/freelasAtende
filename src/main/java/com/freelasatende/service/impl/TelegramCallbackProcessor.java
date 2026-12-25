@@ -1,5 +1,6 @@
 package com.freelasatende.service.impl;
 
+import com.freelasatende.util.RedatorSegredos;
 import com.freelasatende.model.dto.ControleAcaoResultadoDTO;
 import com.freelasatende.model.dto.EnsinoFocoDTO;
 import com.freelasatende.service.interfaceServico.ControleOperacionalService;
@@ -182,7 +183,8 @@ final class TelegramCallbackProcessor {
             telegramService.responderCallback(callbackId, "ID da ação inválido");
         } catch (Exception e) {
             org.slf4j.LoggerFactory.getLogger(TelegramCallbackProcessor.class)
-                .debug("Erro ao processar callback Telegram: {}", e.getMessage());
+                .warn("Erro ao processar callback Telegram: {}", RedatorSegredos.mensagemSegura(e));
+            telegramService.responderCallback(callback.path("id").asText(""), "Falha ao processar a ação");
         }
     }
 

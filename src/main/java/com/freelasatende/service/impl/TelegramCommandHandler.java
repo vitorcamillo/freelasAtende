@@ -1,5 +1,6 @@
 package com.freelasatende.service.impl;
 
+import com.freelasatende.util.RedatorSegredos;
 import com.freelasatende.config.TelegramConfig;
 import com.freelasatende.model.dto.ConversaResumo;
 import com.freelasatende.model.dto.MensagemConversa;
@@ -72,6 +73,9 @@ public class TelegramCommandHandler {
     private final AtomicLong ultimoUpdateId = new AtomicLong(0);
     private final AtomicReference<EntradaBotaoPendente> entradaBotaoPendente = new AtomicReference<>();
 
+    private long updateComFalha;
+    private int falhasConsecutivas;
+
     @Value("${scheduling.enabled:true}")
     private boolean schedulingEnabled;
 
@@ -110,11 +114,11 @@ public class TelegramCommandHandler {
                 log.info("[TELEGRAM] Offset restaurado do arquivo: {}", offset);
             }
         } catch (Exception e) {
-            log.warn("[TELEGRAM] Não foi possível restaurar offset persistido: {}", e.getMessage());
+            log.warn("[TELEGRAM] Não foi possível restaurar offset persistido: {}", RedatorSegredos.mensagemSegura(e));
         }
     }
 
-    public void verificarComandos() {
+    public synchronized void verificarComandos() {
         try {
             log.trace("[TELEGRAM] Polling updates a partir do offset {}", ultimoUpdateId.get());
             JsonNode updates = telegramService.obterUpdates(ultimoUpdateId.get());
@@ -171,7 +175,8 @@ public class TelegramCommandHandler {
 
                     // Durante login assistido, o código MFA tem prioridade: evita que um
                     // número (ex.: "810061") seja interpretado como número de pedido.
-                    if (mfaCodeInbox.aguardandoCodigo() && mfaCodeInbox.ofertarCodigo(texto)) {
+                    if (mfaCodeInbox.aguardandoCodigo() && texto.trim().matches("[0-9]{4,8}")
+                            && mfaCodeInbox.ofertarCodigo(texto.trim())) {
                         log.info("[TELEGRAM] Código MFA recebido e roteado ao login assistido");
                         marcarUpdateProcessado(updateId);
                         continue;
@@ -184,19 +189,28 @@ public class TelegramCommandHandler {
                     }
                     marcarUpdateProcessado(updateId);
                 } catch (Exception e) {
-                    log.warn("[TELEGRAM] Falha ao processar update {}. Offset preservado para retry: {}",
-                        updateId,
-                        e.getMessage(),
-                        e);
-                    return;
+                    // O lote para na primeira falha, entao basta guardar um update.
+                    if (updateComFalha != updateId) {
+                        updateComFalha = updateId;
+                        falhasConsecutivas = 0;
+                    }
+                    if (++falhasConsecutivas < 3) {
+                        log.warn("[TELEGRAM] Falha no update {}, offset preservado: {}",
+                            updateId, RedatorSegredos.mensagemSegura(e));
+                        return;
+                    }
+                    log.warn("[TELEGRAM] Update {} ignorado apos 3 falhas: {}",
+                        updateId, RedatorSegredos.mensagemSegura(e));
+                    marcarUpdateProcessado(updateId);
                 }
             }
         } catch (Exception e) {
-            log.debug("Erro ao verificar comandos Telegram: {}", e.getMessage());
+            log.debug("Erro ao verificar comandos Telegram: {}", RedatorSegredos.mensagemSegura(e));
         }
     }
 
     private void marcarUpdateProcessado(long updateId) {
+        falhasConsecutivas = 0;
         long novoOffset = ultimoUpdateId.updateAndGet(atual -> Math.max(atual, updateId + 1));
         persistirOffset(novoOffset);
     }
@@ -216,7 +230,7 @@ public class TelegramCommandHandler {
                 StandardOpenOption.TRUNCATE_EXISTING
             );
         } catch (Exception e) {
-            log.warn("[TELEGRAM] Não foi possível persistir offset {}: {}", offset, e.getMessage());
+            log.warn("[TELEGRAM] Não foi possível persistir offset {}: {}", offset, RedatorSegredos.mensagemSegura(e));
         }
     }
 
@@ -422,7 +436,7 @@ public class TelegramCommandHandler {
                 TelegramCommandMessageFormatter.diagnosticoConversa(id, conversa, mensagens)
             ));
         } catch (Exception e) {
-            telegramService.enviarNotificacao("Falha ao diagnosticar conversa " + id + ": " + e.getMessage());
+            telegramService.enviarNotificacao("Falha ao diagnosticar conversa " + id + ": " + RedatorSegredos.mensagemSegura(e));
         }
     }
 

@@ -25,7 +25,10 @@ final class TelegramPendingActionCommandExecutor {
         TelegramServiceImpl telegramService,
         ControleOperacionalService controleOperacionalService
     ) {
-        PlataformaFreela plataforma = plataformaFiltro(partes);
+        PlataformaFreela plataforma = plataformaFiltro(partes, telegramService);
+        if (plataforma == null && temFiltro(partes)) {
+            return;
+        }
         List<AcaoControleDTO> pendencias = filtrarPorPlataforma(
             TelegramOperationalContextHelper.listarPendenciasSeguro(controleOperacionalService),
             plataforma
@@ -48,7 +51,10 @@ final class TelegramPendingActionCommandExecutor {
         PollingScheduler pollingScheduler,
         IaProvider iaProvider
     ) {
-        PlataformaFreela plataforma = plataformaFiltro(partes);
+        PlataformaFreela plataforma = plataformaFiltro(partes, telegramService);
+        if (plataforma == null && temFiltro(partes)) {
+            return;
+        }
         Map<String, Object> memoria = TelegramOperationalContextHelper.diagnosticoMemoriaSeguro(avaliadorIaService);
         List<AcaoControleDTO> pendencias = filtrarPorPlataforma(
             TelegramOperationalContextHelper.listarPendenciasSeguro(controleOperacionalService),
@@ -72,7 +78,10 @@ final class TelegramPendingActionCommandExecutor {
         TelegramServiceImpl telegramService,
         ControleOperacionalService controleOperacionalService
     ) {
-        PlataformaFreela plataforma = plataformaFiltro(partes);
+        PlataformaFreela plataforma = plataformaFiltro(partes, telegramService);
+        if (plataforma == null && temFiltro(partes)) {
+            return;
+        }
         List<AcaoControleDTO> pendencias = filtrarPorPlataforma(
             controleOperacionalService.listarAcoesPendentes(),
             plataforma
@@ -100,7 +109,10 @@ final class TelegramPendingActionCommandExecutor {
         TelegramServiceImpl telegramService,
         ControleOperacionalService controleOperacionalService
     ) {
-        PlataformaFreela plataforma = plataformaFiltro(partes);
+        PlataformaFreela plataforma = plataformaFiltro(partes, telegramService);
+        if (plataforma == null && temFiltro(partes)) {
+            return;
+        }
         List<AcaoControleDTO> perguntas = filtrarPorPlataforma(
             controleOperacionalService.listarAcoesPendentes(),
             plataforma
@@ -128,11 +140,22 @@ final class TelegramPendingActionCommandExecutor {
             .forEach(acao -> telegramService.enviarAcaoPendenteComBotoes(formatarResumoAcao(acao), acao.getId()));
     }
 
-    private static PlataformaFreela plataformaFiltro(String[] partes) {
-        if (partes.length < 2 || partes[1].isBlank() || "todas".equalsIgnoreCase(partes[1])) {
+    private static boolean temFiltro(String[] partes) {
+        return partes.length >= 2 && !partes[1].isBlank() && !"todas".equalsIgnoreCase(partes[1]);
+    }
+
+    private static PlataformaFreela plataformaFiltro(String[] partes, TelegramServiceImpl telegramService) {
+        if (!temFiltro(partes)) {
             return null;
         }
-        return PlataformaFreela.fromKey(partes[1]);
+        try {
+            return PlataformaFreela.fromKey(partes[1]);
+        } catch (IllegalArgumentException e) {
+            String validas = java.util.Arrays.stream(PlataformaFreela.values())
+                .map(PlataformaFreela::key).collect(java.util.stream.Collectors.joining(", "));
+            telegramService.enviarNotificacao("Plataforma desconhecida. Use " + validas + " ou todas.");
+            return null;
+        }
     }
 
     private static List<AcaoControleDTO> filtrarPorPlataforma(List<AcaoControleDTO> acoes, PlataformaFreela plataforma) {
