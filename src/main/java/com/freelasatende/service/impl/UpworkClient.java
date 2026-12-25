@@ -134,6 +134,7 @@ class UpworkClient {
     }
 
     private void postJsonAutorizado(String url, Object body, Map<String, String> cookies, String token, String orgId) {
+        boolean envio = false;
         try {
             HttpRequest request = HttpRequest.newBuilder().uri(URI.create(url))
                 .header("User-Agent", config.getUserAgent()).header("Accept", "application/json")
@@ -141,15 +142,18 @@ class UpworkClient {
                 .header("vnd-eo-orguid", orgId).header("x-upwork-api-tenantid", orgId)
                 .header("Cookie", construirCookieHeader(cookies)).timeout(Duration.ofSeconds(30))
                 .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body))).build();
+            envio = true;
             HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 401 || response.statusCode() == 403)
+                throw falhaAutenticacao("Sessao Upwork expirada");
+            FalhaDePost.verificarStatus(PlataformaFreela.UPWORK, response.statusCode());
             if (response.statusCode() >= 400) throw new MarketplaceAdapterException(
                 PlataformaFreela.UPWORK, MarketplaceAdapterErrorType.FALHA_ENVIO,
                 "Upwork envio de mensagem retornou HTTP " + response.statusCode());
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
-            throw new MarketplaceAdapterException(PlataformaFreela.UPWORK,
-                MarketplaceAdapterErrorType.FALHA_REDE, "Falha ao enviar mensagem Upwork", e);
+            throw FalhaDePost.transporte(PlataformaFreela.UPWORK, envio, e);
         }
     }
 
@@ -219,6 +223,8 @@ class UpworkClient {
                 .header("Cookie", construirCookieHeader(cookies))
                 .timeout(Duration.ofSeconds(30)).GET().build();
             HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 401 || response.statusCode() == 403)
+                throw falhaAutenticacao("Sessao Upwork expirada");
             if (response.statusCode() >= 400) {
                 throw new MarketplaceAdapterException(PlataformaFreela.UPWORK,
                     MarketplaceAdapterErrorType.FALHA_REDE,
@@ -228,6 +234,7 @@ class UpworkClient {
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             throw new MarketplaceAdapterException(PlataformaFreela.UPWORK,
                 MarketplaceAdapterErrorType.FALHA_REDE, "Falha ao consultar " + descricao, e);
         }
@@ -240,17 +247,21 @@ class UpworkClient {
                 .header("Referer", referer).header("Cookie", construirCookieHeader(cookies))
                 .timeout(Duration.ofSeconds(30)).GET().build();
             HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 400) throw falhaAutenticacao(descricao + " retornou HTTP " + response.statusCode());
+            if (response.statusCode() == 401 || response.statusCode() == 403)
+                throw falhaAutenticacao("Sessao Upwork expirada");
+            if (response.statusCode() >= 400) throw new MarketplaceAdapterException(PlataformaFreela.UPWORK,
+                MarketplaceAdapterErrorType.FALHA_REDE, descricao + " retornou HTTP " + response.statusCode());
             return response.body();
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             throw new MarketplaceAdapterException(PlataformaFreela.UPWORK,
                 MarketplaceAdapterErrorType.FALHA_REDE, "Falha ao consultar " + descricao, e);
         }
     }
 
-    private MarketplaceAdapterException falhaAutenticacao(String mensagem) {
+    static MarketplaceAdapterException falhaAutenticacao(String mensagem) {
         return new MarketplaceAdapterException(PlataformaFreela.UPWORK,
             MarketplaceAdapterErrorType.FALHA_AUTENTICACAO, mensagem);
     }
@@ -277,6 +288,8 @@ class UpworkClient {
                 builder.header("Cookie", construirCookieHeader(cookies));
             }
             HttpResponse<String> response = client().send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 401 || response.statusCode() == 403)
+                throw falhaAutenticacao("Sessao Upwork expirada");
             if (response.statusCode() >= 400) {
                 throw new MarketplaceAdapterException(
                     PlataformaFreela.UPWORK,
@@ -288,6 +301,7 @@ class UpworkClient {
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             throw new MarketplaceAdapterException(
                 PlataformaFreela.UPWORK,
                 MarketplaceAdapterErrorType.FALHA_REDE,
@@ -311,6 +325,8 @@ class UpworkClient {
                 builder.header("Cookie", construirCookieHeader(cookies));
             }
             HttpResponse<String> response = client().send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 401 || response.statusCode() == 403)
+                throw falhaAutenticacao("Sessao Upwork expirada");
             if (response.statusCode() >= 400) {
                 throw new MarketplaceAdapterException(
                     PlataformaFreela.UPWORK,
@@ -322,6 +338,7 @@ class UpworkClient {
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             throw new MarketplaceAdapterException(
                 PlataformaFreela.UPWORK,
                 MarketplaceAdapterErrorType.FALHA_REDE,

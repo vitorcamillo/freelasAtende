@@ -1,6 +1,7 @@
 package com.freelasatende.service.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.freelasatende.util.RedatorSegredos;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.freelasatende.config.FreelancerConfig;
 import com.freelasatende.model.dto.ConversaResumo;
@@ -100,6 +101,7 @@ class FreelancerClient {
      */
     boolean enviarPergunta(long projetoIdExterno, String mensagem, java.math.BigDecimal orcamentoMinimo) {
         String url = config.getUrlBase() + "/api/projects/0.1/bids/";
+        boolean envio = false;
         try {
             long bidderId = config.getBidderId();
             Map<String, String> cookies = carregarCookies();
@@ -130,7 +132,10 @@ class FreelancerClient {
             if (!cookies.isEmpty()) {
                 builder.header("Cookie", construirCookieHeader(cookies));
             }
-            HttpResponse<String> response = client().send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            HttpRequest request = builder.build();
+            envio = true;
+            HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
+            FalhaDePost.verificarStatus(PlataformaFreela.FREELANCER, response.statusCode());
             if (response.statusCode() >= 400) {
                 elegibilidade().registrarRecusaDeLance(response.body());
                 throw new MarketplaceAdapterException(
@@ -139,19 +144,14 @@ class FreelancerClient {
                         response.statusCode(), response.body(), objectMapper
                     ),
                     "Freelancer envio retornou HTTP " + response.statusCode()
-                        + ": " + MarketplaceHttpContract.resumirResposta(response.body())
+                        + ": " + RedatorSegredos.mascarar(MarketplaceHttpContract.resumirResposta(response.body()))
                 );
             }
             return true;
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
-            throw new MarketplaceAdapterException(
-                PlataformaFreela.FREELANCER,
-                MarketplaceAdapterErrorType.FALHA_REDE,
-                "Falha ao enviar pergunta Freelancer",
-                e
-            );
+            throw FalhaDePost.transporte(PlataformaFreela.FREELANCER, envio, e);
         }
     }
 
@@ -163,6 +163,7 @@ class FreelancerClient {
         }
         validarElegibilidadeOferta(projetoIdExterno);
         String url = config.getUrlBase() + "/api/projects/0.1/bids/";
+        boolean envio = false;
         try {
             Map<String, String> cookies = carregarCookies();
             String body = objectMapper.writeValueAsString(Map.of(
@@ -179,17 +180,19 @@ class FreelancerClient {
                 .header("freelancer-oauth-v1", oauthToken())
                 .header("Cookie", construirCookieHeader(cookies)).timeout(Duration.ofSeconds(30))
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+            envio = true;
             HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
+            FalhaDePost.verificarStatus(PlataformaFreela.FREELANCER, response.statusCode());
             if (response.statusCode() >= 400) elegibilidade().registrarRecusaDeLance(response.body());
             if (response.statusCode() >= 400) throw new MarketplaceAdapterException(
-                PlataformaFreela.FREELANCER, MarketplaceAdapterErrorType.FALHA_ENVIO,
+                PlataformaFreela.FREELANCER, response.statusCode() == 401 || response.statusCode() == 403
+                    ? MarketplaceAdapterErrorType.FALHA_AUTENTICACAO : MarketplaceAdapterErrorType.FALHA_ENVIO,
                 "Freelancer proposta retornou HTTP " + response.statusCode()
-                    + ": " + MarketplaceHttpContract.resumirResposta(response.body()));
+                    + ": " + RedatorSegredos.mascarar(MarketplaceHttpContract.resumirResposta(response.body())));
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
-            throw new MarketplaceAdapterException(PlataformaFreela.FREELANCER,
-                MarketplaceAdapterErrorType.FALHA_REDE, "Falha ao enviar proposta Freelancer", e);
+            throw FalhaDePost.transporte(PlataformaFreela.FREELANCER, envio, e);
         }
     }
 
@@ -247,6 +250,7 @@ class FreelancerClient {
 
     MensagemConversa enviarMensagemConversa(long threadId, String texto) {
         String url = MarketplaceHttpContract.freelancerThreadMessageUrl(config.getUrlBase(), threadId);
+        boolean envio = false;
         try {
             Map<String, String> cookies = carregarCookies();
             String body = "message=" + URLEncoder.encode(texto, StandardCharsets.UTF_8);
@@ -261,7 +265,10 @@ class FreelancerClient {
             if (!cookies.isEmpty()) {
                 builder.header("Cookie", construirCookieHeader(cookies));
             }
-            HttpResponse<String> response = client().send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            HttpRequest request = builder.build();
+            envio = true;
+            HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
+            FalhaDePost.verificarStatus(PlataformaFreela.FREELANCER, response.statusCode());
             if (response.statusCode() >= 400) {
                 throw new MarketplaceAdapterException(
                     PlataformaFreela.FREELANCER,
@@ -271,7 +278,7 @@ class FreelancerClient {
                         objectMapper
                     ),
                     "Freelancer envio mensagem retornou HTTP " + response.statusCode()
-                        + ": " + MarketplaceHttpContract.resumirResposta(response.body())
+                        + ": " + RedatorSegredos.mascarar(MarketplaceHttpContract.resumirResposta(response.body()))
                 );
             }
             return MensagemConversa.builder()
@@ -289,12 +296,7 @@ class FreelancerClient {
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
-            throw new MarketplaceAdapterException(
-                PlataformaFreela.FREELANCER,
-                MarketplaceAdapterErrorType.FALHA_REDE,
-                "Falha ao enviar mensagem Freelancer",
-                e
-            );
+            throw FalhaDePost.transporte(PlataformaFreela.FREELANCER, envio, e);
         }
     }
 
@@ -348,15 +350,18 @@ class FreelancerClient {
             if (response.statusCode() >= 400) {
                 throw new MarketplaceAdapterException(
                     PlataformaFreela.FREELANCER,
-                    MarketplaceAdapterErrorType.FALHA_REDE,
+                    response.statusCode() == 401 || response.statusCode() == 403
+                        ? FreelancerErrorClassifier.tipoErroMensagem(response.statusCode(), response.body(), objectMapper)
+                        : MarketplaceAdapterErrorType.FALHA_REDE,
                     descricao + " retornou HTTP " + response.statusCode()
-                        + ": " + MarketplaceHttpContract.resumirResposta(response.body())
+                        + ": " + RedatorSegredos.mascarar(MarketplaceHttpContract.resumirResposta(response.body()))
                 );
             }
             return objectMapper.readTree(response.body());
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             throw new MarketplaceAdapterException(
                 PlataformaFreela.FREELANCER,
                 MarketplaceAdapterErrorType.FALHA_REDE,

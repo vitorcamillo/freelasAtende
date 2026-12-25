@@ -15,7 +15,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.concurrent.TimeoutException;
 
 /**
  * Transporte HTTP do Freelancer.com.br com impressao digital de Chrome real.
@@ -44,7 +43,11 @@ class FreelancerBrHttp {
     private final ObjectMapper objectMapper;
 
     /** Resposta bruta do transporte: status, URL final e corpo ja decodificado. */
-    record Resposta(int status, String url, String body) {
+    record Resposta(int status, String url, String body, String location) {
+        Resposta(int status, String url, String body) {
+            this(status, url, body, "");
+        }
+
         boolean sucesso() {
             return status >= 200 && status < 400;
         }
@@ -94,24 +97,25 @@ class FreelancerBrHttp {
             comando.add("--no-redirect");
         }
 
+        boolean post = "POSTFORM".equals(metodo);
         try {
             String stdout = PythonHttpProcess.run(comando, corpo, Duration.ofSeconds(TIMEOUT_SEGUNDOS));
             JsonNode root = objectMapper.readTree(stdout);
-            if (root.hasNonNull("error")) {
-                throw falhaRede("Transporte HTTP Freelancer.com.br: " + root.path("error").asText(), null);
+            int status = root.path("status").asInt();
+            if (status == 0 || root.hasNonNull("error")) {
+                boolean antes = root.path("antes_do_envio").isBoolean() && root.path("antes_do_envio").asBoolean();
+                throw FalhaDePost.processo(PlataformaFreela.FREELANCER_BR, post, antes);
             }
             String body = new String(
                 Base64.getDecoder().decode(root.path("body_base64").asText("")), StandardCharsets.UTF_8);
-            return new Resposta(root.path("status").asInt(), root.path("url").asText(url), body);
+            return new Resposta(status, root.path("url").asText(url), body, root.path("location").asText(""));
         } catch (MarketplaceAdapterException e) {
             throw e;
-        } catch (TimeoutException e) {
-            throw falhaRede("Timeout no transporte HTTP Freelancer.com.br", null);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw falhaRede("Transporte HTTP Freelancer.com.br interrompido", e);
         } catch (Exception e) {
-            throw falhaRede("Falha no transporte HTTP Freelancer.com.br", e);
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            boolean naoIniciou = e instanceof java.io.IOException && e.getMessage() != null
+                && e.getMessage().startsWith("Cannot run program ");
+            throw FalhaDePost.processo(PlataformaFreela.FREELANCER_BR, post, naoIniciou);
         }
     }
 
@@ -134,10 +138,5 @@ class FreelancerBrHttp {
             // Sem UA exportado: segue com o default.
         }
         return config.getUserAgent();
-    }
-
-    private MarketplaceAdapterException falhaRede(String mensagem, Throwable causa) {
-        return new MarketplaceAdapterException(
-            PlataformaFreela.FREELANCER_BR, MarketplaceAdapterErrorType.FALHA_REDE, mensagem, causa);
     }
 }

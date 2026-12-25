@@ -208,15 +208,10 @@ class FreelancerBrClient {
         String corpo = "_token=" + encode(token) + "&message=" + encode(mensagem);
         String url = urlEnvioInteresse() + "/project/" + idComposto + "/interest";
         FreelancerBrHttp.Resposta resposta = http.postForm(url, corpo, config.getUrlBase() + "/account/dashboard");
-        log.info("FreelancerBR interesse: projeto={}, destino={}, status={}, bytes={}",
-            idComposto, url, resposta.status(), resposta.body() == null ? 0 : resposta.body().length());
-        // 302 = interesse registrado (o site redireciona de volta ao projeto).
-        if (resposta.status() == 302 || resposta.status() == 200) {
-            return true;
-        }
-        if (resposta.status() == 401 || resposta.status() == 419) {
-            throw sessaoInvalida("envio de interesse retornou HTTP " + resposta.status());
-        }
+        log.info("FreelancerBR interesse: status={}", resposta.status());
+        verificarSessao(resposta.status(), resposta.url(), resposta.location(), resposta.body());
+        if (resposta.status() == 302 || resposta.status() == 200) return true;
+        FalhaDePost.verificarStatus(PlataformaFreela.FREELANCER_BR, resposta.status());
         throw falhaEnvio("Envio de interesse retornou HTTP " + resposta.status());
     }
 
@@ -229,12 +224,22 @@ class FreelancerBrClient {
         return base.replaceFirst("^https://www\\.freelancer\\.com\\.br$", "https://freelancer.com.br");
     }
 
+    private void verificarSessao(int status, String url, String location, String body) {
+        // Um 503 sem pagina de desafio nao comprova expiracao.
+        String login = "(?i)(?:[^?#]*/)?(?:login|entrar|desafio|challenge|challenge-platform)(?:[/?#].*)?";
+        if (status == 401 || status == 403 || status == 419 || (url != null && url.matches(login))
+            || (location != null && location.matches(login)) || avaliarDesafio(status == 503 ? 200 : status, body)
+            || (body != null && (isPaginaDeslogada(body) || body.matches("(?is).*<title> *(login|entrar).*")))) throw sessaoInvalida("HTTP " + status);
+    }
+
     /** Token CSRF do Laravel; obrigatorio em todo POST autenticado do .com.br. */
     private String obterCsrfToken() {
         FreelancerBrHttp.Resposta resposta =
             http.getJson(config.getUrlBase() + "/csrfresh", config.getUrlBase() + "/account/inbox");
+        verificarSessao(resposta.status(), resposta.url(), resposta.location(), resposta.body());
         if (!resposta.sucesso()) {
-            throw sessaoInvalida("CSRF nao renovado (HTTP " + resposta.status() + ")");
+            throw new MarketplaceAdapterException(PlataformaFreela.FREELANCER_BR,
+                MarketplaceAdapterErrorType.FALHA_REDE, "CSRF nao renovado");
         }
         try {
             String token = objectMapper.readTree(resposta.body()).path("token").asText("");
@@ -246,7 +251,7 @@ class FreelancerBrClient {
             throw e;
         } catch (Exception e) {
             throw new MarketplaceAdapterException(PlataformaFreela.FREELANCER_BR,
-                MarketplaceAdapterErrorType.FALHA_PARSE, "Falha ao ler CSRF Freelancer.com.br", e);
+                MarketplaceAdapterErrorType.FALHA_REDE, "Falha ao ler CSRF Freelancer.com.br", e);
         }
     }
 
@@ -259,6 +264,7 @@ class FreelancerBrClient {
         String refId = "freelas-atende-" + System.currentTimeMillis();
         String body = multipart(boundary, Map.of("message", texto, "refId", refId));
         String url = config.getUrlBase() + "/account/inbox/" + chave;
+        boolean envio = false;
         try {
             HttpRequest request = HttpRequest.newBuilder().uri(URI.create(url))
                 .header("User-Agent", config.getUserAgent())
@@ -269,8 +275,15 @@ class FreelancerBrClient {
                 .header("Cookie", construirCookieHeader(cookies))
                 .timeout(Duration.ofSeconds(30))
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+            envio = true;
             HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 400 || !objectMapper.readTree(response.body()).path("success").asBoolean()) {
+            verificarSessao(response.statusCode(), response.uri().toString(),
+                response.headers().firstValue("Location").orElse(""), response.body());
+            FalhaDePost.verificarStatus(PlataformaFreela.FREELANCER_BR, response.statusCode());
+            if (response.statusCode() >= 400) throw falhaEnvio("Mensagem recusada");
+            var sucesso = objectMapper.readTree(response.body()).path("success");
+            if (!sucesso.isBoolean()) throw FalhaDePost.incerto(PlataformaFreela.FREELANCER_BR);
+            if (!sucesso.asBoolean()) {
                 throw falhaEnvio("Envio de mensagem retornou HTTP " + response.statusCode());
             }
             return MensagemConversa.builder().plataforma(PlataformaFreela.FREELANCER_BR)
@@ -280,8 +293,7 @@ class FreelancerBrClient {
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
-            throw new MarketplaceAdapterException(PlataformaFreela.FREELANCER_BR,
-                MarketplaceAdapterErrorType.FALHA_REDE, "Falha ao enviar mensagem Freelancer.com.br", e);
+            throw FalhaDePost.transporte(PlataformaFreela.FREELANCER_BR, envio, e);
         }
     }
 
@@ -302,15 +314,19 @@ class FreelancerBrClient {
                 .header("X-Requested-With", "XMLHttpRequest").header("Cookie", construirCookieHeader(cookies))
                 .timeout(Duration.ofSeconds(30)).GET().build();
             HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
+            verificarSessao(response.statusCode(), response.uri().toString(), "", response.body());
             var json = objectMapper.readTree(response.body());
             String token = json.path("token").asText("");
             String xsrf = json.path("xsrf").asText("");
-            if (response.statusCode() >= 400 || token.isBlank() || xsrf.isBlank()) throw falhaEnvio("CSRF nao renovado");
+            if (response.statusCode() >= 400 || token.isBlank() || xsrf.isBlank())
+                throw new MarketplaceAdapterException(PlataformaFreela.FREELANCER_BR,
+                    MarketplaceAdapterErrorType.FALHA_REDE, "CSRF nao renovado");
             cookies.put("XSRF-TOKEN", xsrf);
             return token;
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             throw new MarketplaceAdapterException(PlataformaFreela.FREELANCER_BR,
                 MarketplaceAdapterErrorType.FALHA_REDE, "Falha ao renovar CSRF Freelancer.com.br", e);
         }

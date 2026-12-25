@@ -110,10 +110,10 @@ class UpworkProposalClient {
         JsonNode response = gql("submitProposal", MUTATION, Map.of("input", input), cookies, token, orgId);
         if (!response.path("errors").isMissingNode() && response.path("errors").isArray()
             && !response.path("errors").isEmpty()) {
-            throw erro("Upwork recusou proposta: " + response.path("errors").path(0).path("message").asText("erro GraphQL"));
+            throw erro("Upwork recusou proposta");
         }
         if (response.path("data").path("createProposal").path("newProposalId").asText("").isBlank()) {
-            throw erro("Upwork nao confirmou a proposta");
+            throw FalhaDePost.incerto(PlataformaFreela.UPWORK);
         }
     }
 
@@ -138,6 +138,7 @@ class UpworkProposalClient {
 
     private JsonNode gql(String alias, String query, Map<String, Object> variables,
                          Map<String, String> cookies, String token, String orgId) {
+        boolean envio = false;
         try {
             String body = objectMapper.writeValueAsString(Map.of("query", query, "variables", variables));
             HttpRequest request = HttpRequest.newBuilder()
@@ -147,14 +148,19 @@ class UpworkProposalClient {
                 .header("vnd-eo-orguid", orgId).header("x-upwork-api-tenantid", orgId)
                 .header("Cookie", cookieHeader(cookies)).timeout(Duration.ofSeconds(30))
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+            envio = MUTATION.equals(query);
             HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 401 || response.statusCode() == 403)
+                throw UpworkClient.falhaAutenticacao("Sessao Upwork expirada");
+            if (envio) FalhaDePost.verificarStatus(PlataformaFreela.UPWORK, response.statusCode());
+            if (response.statusCode() >= 500) throw new MarketplaceAdapterException(PlataformaFreela.UPWORK,
+                MarketplaceAdapterErrorType.FALHA_REDE, "Consulta Upwork indisponivel");
             if (response.statusCode() >= 400) throw erro("Upwork " + alias + " retornou HTTP " + response.statusCode());
             return objectMapper.readTree(response.body());
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
-            throw new MarketplaceAdapterException(PlataformaFreela.UPWORK,
-                MarketplaceAdapterErrorType.FALHA_REDE, "Falha na candidatura Upwork", e);
+            throw FalhaDePost.transporte(PlataformaFreela.UPWORK, envio, e);
         }
     }
 
@@ -165,12 +171,17 @@ class UpworkProposalClient {
                 .header("Accept", "*/*").header("Referer", config.getUrlBase() + "/")
                 .header("Cookie", cookieHeader(cookies)).timeout(Duration.ofSeconds(30)).GET().build();
             HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 401 || response.statusCode() == 403)
+                throw UpworkClient.falhaAutenticacao("Sessao Upwork expirada");
+            if (response.statusCode() >= 500) throw new MarketplaceAdapterException(PlataformaFreela.UPWORK,
+                MarketplaceAdapterErrorType.FALHA_REDE, "Autenticacao Upwork indisponivel");
             Matcher matcher = TOKEN.matcher(response.body());
             if (response.statusCode() >= 400 || !matcher.find()) throw erro("Token temporario de propostas indisponivel");
             return matcher.group(1);
         } catch (MarketplaceAdapterException e) {
             throw e;
         } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             throw new MarketplaceAdapterException(PlataformaFreela.UPWORK,
                 MarketplaceAdapterErrorType.FALHA_REDE, "Falha ao autenticar candidatura Upwork", e);
         }
