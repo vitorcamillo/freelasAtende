@@ -71,7 +71,7 @@ class AutoAtendimentoFeedbackHandler {
         }
 
         String mensagemPayload = AutoAtendimentoPayloadHelper.extrairMensagemPayloadSeguro(objectMapper, acao.getPayloadJson());
-        if (aprovado && mensagemPayload.isBlank()) {
+        if (aprovado && mensagemPayload.isBlank() && acao.getTipo() != TipoAcaoPendente.CANCELAR_PROPOSTA) {
             registrarInteracao(acao, TipoInteracao.MENSAGEM_ERRO,
                 "Aprovação bloqueada porque a ação não possui texto ao cliente");
             GravacaoAcaoPendente.rascunho(

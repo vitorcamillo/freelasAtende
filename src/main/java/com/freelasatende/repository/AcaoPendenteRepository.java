@@ -1,6 +1,9 @@
 package com.freelasatende.repository;
 
 import com.freelasatende.model.entity.AcaoPendente;
+import com.freelasatende.model.entity.Interacao;
+import com.freelasatende.model.enums.TipoInteracao;
+import org.springframework.data.domain.Pageable;
 import com.freelasatende.model.enums.PlataformaFreela;
 import com.freelasatende.model.enums.StatusAcaoPendente;
 import com.freelasatende.model.enums.TipoAcaoPendente;
@@ -18,6 +21,26 @@ import java.util.Optional;
 
 @Repository
 public interface AcaoPendenteRepository extends JpaRepository<AcaoPendente, Long> {
+
+    @Query("""
+        select p from Interacao p
+        where p.tipo = :proposta and p.data >= :inicio and p.data < :limite
+          and p.projetoId is not null and p.plataforma is not null
+          and not exists (
+              select m.id from Interacao m
+              where m.plataforma = p.plataforma and m.projetoId = p.projetoId
+                and m.tipo = :resposta and m.data > p.data)
+          and not exists (
+              select a.id from AcaoPendente a
+              where a.plataforma = p.plataforma and a.projetoId = p.projetoId
+                and (a.tipo = :cancelamento or a.status = :pendente))
+        order by p.data, p.id
+        """)
+    List<Interacao> buscarPropostasParaCancelamento(
+        @Param("inicio") LocalDateTime inicio, @Param("limite") LocalDateTime limite,
+        @Param("proposta") TipoInteracao proposta, @Param("resposta") TipoInteracao resposta,
+        @Param("cancelamento") TipoAcaoPendente cancelamento, @Param("pendente") StatusAcaoPendente pendente,
+        Pageable pagina);
 
     List<AcaoPendente> findByStatusOrderByDataCriacaoDesc(StatusAcaoPendente status);
 

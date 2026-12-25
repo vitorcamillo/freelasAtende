@@ -13,11 +13,13 @@ import com.freelasatende.model.enums.TipoInteracao;
 import com.freelasatende.repository.AcaoPendenteRepository;
 import com.freelasatende.service.interfaceServico.HistoricoService;
 import com.freelasatende.service.interfaceServico.TelegramService;
+import com.freelasatende.util.RedatorSegredos;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
+import java.util.HashSet;
 
 @Slf4j
 final class AutoAtendimentoCancelamentoHelper {
@@ -35,7 +37,6 @@ final class AutoAtendimentoCancelamentoHelper {
         void notificarAcaoPendente(AcaoPendente acao);
     }
 
-    private final HistoricoService historicoService;
     private final AcaoPendenteRepository acaoPendenteRepository;
     private final TelegramService telegramService;
     private final ObjectMapper objectMapper;
@@ -48,7 +49,6 @@ final class AutoAtendimentoCancelamentoHelper {
         ObjectMapper objectMapper,
         Hooks hooks
     ) {
-        this.historicoService = historicoService;
         this.acaoPendenteRepository = acaoPendenteRepository;
         this.telegramService = telegramService;
         this.objectMapper = objectMapper;
@@ -58,38 +58,25 @@ final class AutoAtendimentoCancelamentoHelper {
     void cancelarPropostasAntigas(int dias) {
         try {
             log.info("Iniciando rotina de cashback de conexões...");
-            LocalDateTime limite = LocalDateTime.now().minusDays(dias);
+            LocalDateTime agora = LocalDateTime.now();
+            List<Interacao> enviadas = acaoPendenteRepository.buscarPropostasParaCancelamento(
+                agora.minusDays(60), agora.minusDays(dias),
+                TipoInteracao.PROPOSTA_ENVIADA, TipoInteracao.MENSAGEM_RECEBIDA,
+                TipoAcaoPendente.CANCELAR_PROPOSTA, StatusAcaoPendente.PENDENTE, PageRequest.of(0, 20));
 
-            List<Interacao> recentes = historicoService.obterInteracoesRecentes();
-            List<Interacao> enviadas = recentes.stream()
-                .filter(i -> i.getTipo() == TipoInteracao.PROPOSTA_ENVIADA && i.getData().isBefore(limite))
-                .toList();
-
+            record Projeto(PlataformaFreela plataforma, Long id) {}
+            var projetos = new HashSet<Projeto>();
             int pendentes = 0;
             for (Interacao enviada : enviadas) {
                 Long projetoId = enviada.getProjetoId();
-                if (projetoId == null) {
+                if (!projetos.add(new Projeto(enviada.getPlataforma(), projetoId))) {
                     continue;
                 }
-
-                boolean teveResposta = recentes.stream()
-                    .anyMatch(i -> i.getProjetoId() != null && i.getProjetoId().equals(projetoId)
-                        && i.getTipo() == TipoInteracao.FEEDBACK_RECEBIDO);
-
-                if (!teveResposta) {
-                    log.info(
-                        "Criando pendencia para cancelar proposta do projeto {} (sem resposta ha mais de {} dias)",
-                        projetoId,
-                        dias
-                    );
-                    AcaoPendente acao = criarAcaoPendenteCancelamento(enviada, dias);
-                    if (acao != null) {
-                        pendentes++;
-                        hooks.registrarInteracao(enviada.getPlataforma(), projetoId, enviada.getProjetoTitulo(), TipoInteracao.CONVERSA_ARQUIVADA,
-                            "Cancelamento sugerido por inatividade; aguardando aprovacao humana", ModoSistema.REGULAR);
-                        hooks.notificarAcaoPendente(acao);
-                    }
-                }
+                AcaoPendente acao = criarAcaoPendenteCancelamento(enviada, dias);
+                pendentes++;
+                hooks.registrarInteracao(enviada.getPlataforma(), projetoId, enviada.getProjetoTitulo(), TipoInteracao.CONVERSA_ARQUIVADA,
+                    "Cancelamento sugerido por inatividade; aguardando aprovacao humana", ModoSistema.REGULAR);
+                hooks.notificarAcaoPendente(acao);
             }
 
             if (pendentes > 0) {
@@ -99,21 +86,11 @@ final class AutoAtendimentoCancelamentoHelper {
             }
 
         } catch (Exception e) {
-            log.error("Erro no cashback de conexões: {}", e.getMessage());
+            log.error("Erro no cashback de conexões: {}", RedatorSegredos.mensagemSegura(e));
         }
     }
 
     private AcaoPendente criarAcaoPendenteCancelamento(Interacao enviada, int dias) throws JsonProcessingException {
-        Optional<AcaoPendente> existente = acaoPendenteRepository
-            .findFirstByPlataformaAndProjetoIdAndStatusOrderByDataCriacaoDesc(
-                enviada.getPlataforma(),
-                enviada.getProjetoId(),
-                StatusAcaoPendente.PENDENTE
-            );
-        if (existente.isPresent()) {
-            return null;
-        }
-
         String motivo = "Sem resposta do cliente ha mais de " + dias + " dias";
         return acaoPendenteRepository.save(AcaoPendente.builder()
             .plataforma(enviada.getPlataforma())

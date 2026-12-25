@@ -176,14 +176,14 @@ class AutoAtendimentoAcaoPendenteManager {
     void notificarAcaoPendente(AcaoPendente acao) {
         String textoCliente = AutoAtendimentoPayloadHelper.extrairMensagemPayloadSeguro(objectMapper, acao.getPayloadJson());
         boolean conversa = acao != null && acao.getTipo() == TipoAcaoPendente.RESPONDER_CONVERSA;
-        if (textoCliente.isBlank() && !conversa) {
+        if (textoCliente.isBlank() && !conversa && acao.getTipo() != TipoAcaoPendente.CANCELAR_PROPOSTA) {
             log.warn(
                 "Acao pendente {} nao sera notificada no Telegram porque nao possui texto ao cliente.",
                 acao != null ? acao.getId() : null
             );
             return;
         }
-        if (textoCliente.isBlank()) {
+        if (textoCliente.isBlank() && conversa) {
             // Conversa sem rascunho automatico ainda deve chegar ao operador para decisao
             // manual (Refazer/Robotico); o formatter exibe a mensagem do cliente (gatilho).
             log.info(
