@@ -98,8 +98,9 @@ class FreelancerBrBrowserExecutorTest {
         ExecutorService chamadores = Executors.newFixedThreadPool(2);
         try {
             Future<String> primeira = chamadores.submit(() -> browser.comNavegador(travada));
-            Future<String> segunda = chamadores.submit(() -> browser.comNavegador(travada));
+            // So depois que a primeira entrou: senao a segunda pode pegar o lock antes dela.
             assertTrue(entrou.await(3, TimeUnit.SECONDS));
+            Future<String> segunda = chamadores.submit(() -> browser.comNavegador(travada));
             long limite = System.currentTimeMillis() + 3_000L;
             while (browser.navegadorExecutor.getPoolSize() < 2 && System.currentTimeMillis() < limite) {
                 Thread.sleep(20);
