@@ -23,4 +23,7 @@ public class AvaliacaoResultado {
 
     /** Motivo curto de interesse quando a avaliação aprova o projeto. */
     private String motivoInteresse;
+
+    /** Preenchido quando a IA nao chegou a avaliar (provedor fora, conta, resposta vazia): nao e uma recusa. */
+    private Exception falhaTecnica;
 }

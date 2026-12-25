@@ -17,6 +17,8 @@ import org.slf4j.LoggerFactory;
 
 import java.time.LocalDateTime;
 
+import static com.freelasatende.service.impl.GravacaoAcaoPendente.aposEnvio;
+
 final class AutoAtendimentoActionExecutor {
 
     private static final Logger log = LoggerFactory.getLogger(AutoAtendimentoActionExecutor.class);
@@ -162,10 +164,12 @@ final class AutoAtendimentoActionExecutor {
         if (enviada == null) {
             throw new IllegalStateException("Falha ao enviar proposta");
         }
-        hooks.marcarProjetoComoAprovado(plataforma, payload.getProjetoId(), payload.getTituloProjeto(), acao.getModoOrigem());
-        hooks.registrarInteracao(projeto, TipoInteracao.PROPOSTA_ENVIADA,
-            "Proposta enviada após aprovação humana", acao.getModoOrigem());
-        hooks.registrarEnvioCliente(plataforma, payload.getProjetoId(), null, TipoAcaoPendente.ENVIAR_PROPOSTA, payload.getMensagem());
+        aposEnvio(acao, "marcar o projeto", () -> hooks.marcarProjetoComoAprovado(
+            plataforma, payload.getProjetoId(), payload.getTituloProjeto(), acao.getModoOrigem()));
+        aposEnvio(acao, "registrar a interacao", () -> hooks.registrarInteracao(projeto, TipoInteracao.PROPOSTA_ENVIADA,
+            "Proposta enviada após aprovação humana", acao.getModoOrigem()));
+        aposEnvio(acao, "registrar o envio", () -> hooks.registrarEnvioCliente(
+            plataforma, payload.getProjetoId(), null, TipoAcaoPendente.ENVIAR_PROPOSTA, payload.getMensagem()));
     }
 
     private void enviarPergunta(AcaoPendente acao) throws JsonProcessingException {
@@ -228,22 +232,25 @@ final class AutoAtendimentoActionExecutor {
             // Recusa por limite no lado remoto vale para qualquer plataforma, mesmo sem gate
             // local de conexao (Workana): nada foi enviado e o circuito remoto DA PLATAFORMA
             // abre ate o proximo reset diario — sem bloquear as demais.
-            if (limiteRemotoNaCadeia(e)) {
+            if (FalhaDeEnvio.limiteRemoto(e)) {
                 gerenciadorConexoes.marcarLimiteRemotoExterno(plataforma);
             }
             // So devolve a vaga com certeza de que nada saiu. Resposta perdida/ilegivel apos o
             // POST (ex.: 99Freelas devolve false) pode ter enviado e consumido a conexao: a
             // reserva fica, para nao passar do limite diario real.
-            if (consomeConexao && nadaFoiEnviado(e)) {
+            if (consomeConexao && FalhaDeEnvio.nadaSaiu(e)) {
                 gerenciadorConexoes.devolverConexao(reservadaEm);
             }
             throw e;
         }
         log.info("Pergunta enviada para projeto {} na plataforma {}", payload.getProjetoId(), plataforma.key());
-        hooks.marcarProjetoComoAprovado(plataforma, payload.getProjetoId(), payload.getTituloProjeto(), acao.getModoOrigem());
-        hooks.registrarInteracao(plataforma, payload.getProjetoId(), payload.getTituloProjeto(), TipoInteracao.DUVIDA_CLARIFICADA,
-            "Pergunta enviada ao cliente após aprovação humana", acao.getModoOrigem());
-        hooks.registrarEnvioCliente(plataforma, payload.getProjetoId(), null, TipoAcaoPendente.ENVIAR_PERGUNTA, payload.getMensagem());
+        aposEnvio(acao, "marcar o projeto", () -> hooks.marcarProjetoComoAprovado(
+            plataforma, payload.getProjetoId(), payload.getTituloProjeto(), acao.getModoOrigem()));
+        aposEnvio(acao, "registrar a interacao", () -> hooks.registrarInteracao(
+            plataforma, payload.getProjetoId(), payload.getTituloProjeto(), TipoInteracao.DUVIDA_CLARIFICADA,
+            "Pergunta enviada ao cliente após aprovação humana", acao.getModoOrigem()));
+        aposEnvio(acao, "registrar o envio", () -> hooks.registrarEnvioCliente(
+            plataforma, payload.getProjetoId(), null, TipoAcaoPendente.ENVIAR_PERGUNTA, payload.getMensagem()));
     }
 
     private void responderConversa(AcaoPendente acao) throws JsonProcessingException {
@@ -276,15 +283,16 @@ final class AutoAtendimentoActionExecutor {
         if (enviada == null) {
             throw new IllegalStateException("Falha ao enviar resposta na conversa");
         }
-        hooks.registrarInteracao(plataforma, payload.getProjetoId(), payload.getTituloProjeto(), TipoInteracao.FEEDBACK_RECEBIDO,
-            "Mensagem enviada ao cliente após aprovação humana", acao.getModoOrigem());
-        hooks.registrarEnvioCliente(
+        aposEnvio(acao, "registrar a interacao", () -> hooks.registrarInteracao(
+            plataforma, payload.getProjetoId(), payload.getTituloProjeto(), TipoInteracao.FEEDBACK_RECEBIDO,
+            "Mensagem enviada ao cliente após aprovação humana", acao.getModoOrigem()));
+        aposEnvio(acao, "registrar o envio", () -> hooks.registrarEnvioCliente(
             plataforma,
             payload.getProjetoId(),
             payload.getConversaId(),
             TipoAcaoPendente.RESPONDER_CONVERSA,
             payload.getMensagem()
-        );
+        ));
     }
 
     private void cancelarProposta(AcaoPendente acao) throws JsonProcessingException {
@@ -307,8 +315,9 @@ final class AutoAtendimentoActionExecutor {
         if (!cancelou) {
             throw new IllegalStateException("Falha ao cancelar proposta");
         }
-        hooks.registrarInteracao(plataforma, payload.getProjetoId(), payload.getTituloProjeto(), TipoInteracao.CANCELAMENTO,
-            "Proposta cancelada após aprovação humana: " + payload.getMotivo(), acao.getModoOrigem());
+        aposEnvio(acao, "registrar a interacao", () -> hooks.registrarInteracao(
+            plataforma, payload.getProjetoId(), payload.getTituloProjeto(), TipoInteracao.CANCELAMENTO,
+            "Proposta cancelada após aprovação humana: " + payload.getMotivo(), acao.getModoOrigem()));
     }
 
     private MarketplaceAdapter adapter(PlataformaFreela plataforma) {
@@ -321,30 +330,5 @@ final class AutoAtendimentoActionExecutor {
             throw new IllegalStateException("Acao pendente sem plataforma definida");
         }
         return plataforma;
-    }
-
-    /** Recusas que o marketplace/adaptador da antes de processar o envio. */
-    private static boolean nadaFoiEnviado(Throwable erro) {
-        for (Throwable atual = erro; atual != null; atual = atual.getCause() == atual ? null : atual.getCause()) {
-            if (atual instanceof MarketplaceAdapterException marketplace) {
-                MarketplaceAdapterErrorType tipo = marketplace.getType();
-                return tipo == MarketplaceAdapterErrorType.FALHA_AUTENTICACAO
-                    || tipo == MarketplaceAdapterErrorType.PLATAFORMA_NAO_SUPORTADA
-                    || tipo == MarketplaceAdapterErrorType.OPERACAO_INDISPONIVEL
-                    || tipo == MarketplaceAdapterErrorType.LIMITE_CONEXOES;
-            }
-        }
-        return false;
-    }
-
-    /** Cadeia de causas contem recusa por limite de conexoes no lado remoto. */
-    private static boolean limiteRemotoNaCadeia(Throwable erro) {
-        for (Throwable atual = erro; atual != null; atual = atual.getCause() == atual ? null : atual.getCause()) {
-            if (atual instanceof MarketplaceAdapterException marketplace
-                && marketplace.getType() == MarketplaceAdapterErrorType.LIMITE_CONEXOES) {
-                return true;
-            }
-        }
-        return false;
     }
 }

@@ -139,14 +139,12 @@ public class MensagemClienteGuardServiceImpl implements MensagemClienteGuardServ
                 "Conteudo inseguro detectado", fingerprint, preview);
         }
 
-        if (!abordagemInicialCurta && contemTomSistema(normalizado)) {
-            return bloqueado(ResultadoValidacaoMensagem.BLOQUEADO_TOM_SISTEMA,
-                "Tom artificial, tecnico ou de sistema detectado", fingerprint, preview);
-        }
-
-        if (!abordagemInicialCurta && temFormatoRobotico(texto, normalizado)) {
-            return bloqueado(ResultadoValidacaoMensagem.BLOQUEADO_TOM_SISTEMA,
-                "Formato com cara de template, lista ou mensagem automatizada", fingerprint, preview);
+        ValidacaoRascunho tom = abordagemInicialCurta ? null : validarTom(texto, normalizado, fingerprint, preview);
+        // A aprovacao humana pode vencer o tom. Por isso, nela, os bloqueios que ela nao vence
+        // (spam e repetido) sao conferidos antes: o tom nao pode esconder nenhum deles.
+        boolean tomPorUltimo = contexto != null && contexto.permitirOverride();
+        if (tom != null && !tomPorUltimo) {
+            return tom;
         }
 
         if (contarPerguntas(texto) > MAX_PERGUNTAS) {
@@ -215,7 +213,21 @@ public class MensagemClienteGuardServiceImpl implements MensagemClienteGuardServ
             }
         }
 
-        return new ValidacaoRascunho(ResultadoValidacaoMensagem.PERMITIDO, null, fingerprint, preview);
+        return tom != null
+            ? tom
+            : new ValidacaoRascunho(ResultadoValidacaoMensagem.PERMITIDO, null, fingerprint, preview);
+    }
+
+    private ValidacaoRascunho validarTom(String texto, String normalizado, String fingerprint, String preview) {
+        if (contemTomSistema(normalizado)) {
+            return bloqueado(ResultadoValidacaoMensagem.BLOQUEADO_TOM_SISTEMA,
+                "Tom artificial, tecnico ou de sistema detectado", fingerprint, preview);
+        }
+        if (temFormatoRobotico(texto, normalizado)) {
+            return bloqueado(ResultadoValidacaoMensagem.BLOQUEADO_TOM_SISTEMA,
+                "Formato com cara de template, lista ou mensagem automatizada", fingerprint, preview);
+        }
+        return null;
     }
 
     private ValidacaoRascunho validarEnvioDuplicado(

@@ -68,6 +68,10 @@ public final class MarketplaceSessionFailure {
     }
 
     public static boolean isSessaoMarketplaceInvalida(Throwable throwable) {
+        if (IaIndisponivelException.naCadeia(throwable)) {
+            // "HTTP 401" do provedor de IA nao diz nada sobre a sessao da plataforma.
+            return false;
+        }
         return isSessao99FreelasInvalida(throwable)
             || isSessaoWorkanaInvalida(throwable)
             || isSessaoFreelancerBrInvalida(throwable);

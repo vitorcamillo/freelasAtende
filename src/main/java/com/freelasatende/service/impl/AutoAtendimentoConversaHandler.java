@@ -122,18 +122,22 @@ class AutoAtendimentoConversaHandler {
         // rascunho e enviamos para o operador decidir (Refazer/Robotico). O bloqueio
         // por escopo vale apenas para projetos novos, nunca para conversas existentes.
 
+        AcaoPendente cardSemRascunho = null;
         if (pendenteNaConversa.isPresent()) {
-            if (respostaPendenteAtualizadaParaMensagem(pendenteNaConversa.get(), ultimaRecebida)) {
+            AcaoPendente pendente = pendenteNaConversa.get();
+            if (respostaPendenteAtualizadaParaMensagem(pendente, ultimaRecebida)) {
+                if (!CardSemRascunho.deveTentarDeNovo(objectMapper, pendente)) {
+                    return;
+                }
+                cardSemRascunho = pendente;
+            } else if (encerrarRespostaPendenteDesatualizada(pendente, projeto,
+                "Mensagem pendente substituida: chegou mensagem mais recente do cliente antes da aprovacao.")) {
+                hooks.registrarInteracao(plataforma, projeto.getId(), projeto.getTitulo(),
+                    TipoInteracao.REAVALIACAO_SOLICITADA,
+                    "Nova mensagem recebida substituiu resposta pendente antiga da conversa", modo);
+            } else {
                 return;
             }
-            encerrarRespostaPendenteDesatualizada(
-                pendenteNaConversa.get(),
-                projeto,
-                "Mensagem pendente substituida: chegou mensagem mais recente do cliente antes da aprovacao."
-            );
-            hooks.registrarInteracao(plataforma, projeto.getId(), projeto.getTitulo(), TipoInteracao.REAVALIACAO_SOLICITADA,
-                "Nova mensagem recebida substituiu resposta pendente antiga da conversa",
-                modo);
         }
 
         String historico = AutoAtendimentoTextHelper.formatarHistoricoConversa(
@@ -181,6 +185,9 @@ class AutoAtendimentoConversaHandler {
             );
         }
         boolean rascunhoIndisponivel = resposta == null || resposta.isBlank();
+        if (cardSemRascunho != null && !liberarCardSemRascunho(cardSemRascunho, projeto, rascunhoIndisponivel)) {
+            return;
+        }
         RespostaPayload payload = criarRespostaPayload(
             conversa,
             mensagens,
@@ -239,18 +246,21 @@ class AutoAtendimentoConversaHandler {
         ModoSistema modo,
         boolean revisaoHumanaObrigatoria
     ) {
-        if (revisaoHumanaObrigatoria) {
-            return hooks.criarOuRecuperarAcaoConversaRevisaoHumana(conversa, resumo, payloadJson, modo);
+        // Se o guardiao barrar o rascunho, o card vem sem o texto barrado e com o motivo: a mensagem
+        // do cliente sempre chega ao operador, e o texto barrado nunca pode ser aprovado.
+        return revisaoHumanaObrigatoria
+            ? hooks.criarOuRecuperarAcaoConversaRevisaoHumana(conversa, resumo, payloadJson, modo)
+            : hooks.criarOuRecuperarAcaoConversa(conversa, resumo, payloadJson, resposta, modo);
+    }
+
+    /** Devolve true quando o card vazio saiu do caminho e o novo, com rascunho, pode ser criado. */
+    private boolean liberarCardSemRascunho(AcaoPendente card, Projeto projeto, boolean rascunhoIndisponivel) {
+        if (rascunhoIndisponivel) {
+            CardSemRascunho.marcarTentativa(acaoPendenteRepository, card);
+            return false;
         }
-        AcaoPendente acao = hooks.criarOuRecuperarAcaoConversa(conversa, resumo, payloadJson, resposta, modo);
-        if (acao == null) {
-            // Guardiao bloqueou o rascunho automatico: o registro BLOQUEADA e a
-            // interacao MENSAGEM_ERRO ja foram gravados. Nao criamos card de revisao
-            // humana — aprovacao humana nao vence bloqueio de seguranca (regra dura),
-            // entao um card so geraria ruido e a tentativa de reescrever/ensinar.
-            return null;
-        }
-        return acao;
+        String motivo = "Card sem rascunho substituido: a IA gerou a resposta.";
+        return CardSemRascunho.encerrar(acaoPendenteRepository, card, motivo) && limparAposEncerrar(card, projeto, motivo);
     }
 
     private void registrarMensagemRecebidaProcessada(
@@ -298,11 +308,16 @@ class AutoAtendimentoConversaHandler {
         return telegramMessageId != null && telegramMessageId > 0;
     }
 
-    private void encerrarRespostaPendenteDesatualizada(AcaoPendente acao, Projeto projeto, String motivo) {
-        acao.setStatus(StatusAcaoPendente.REJEITADA);
-        acao.setObservacaoUsuario(anexarObservacao(acao.getObservacaoUsuario(), motivo));
-        acao.setDataAtualizacao(LocalDateTime.now());
-        acaoPendenteRepository.save(acao);
+    /** Devolve false quando o operador ja decidiu a acao nesse meio tempo: a decisao dele vale. */
+    private boolean encerrarRespostaPendenteDesatualizada(AcaoPendente acao, Projeto projeto, String motivo) {
+        if (!GravacaoAcaoPendente.encerrar(acaoPendenteRepository, acao, StatusAcaoPendente.REJEITADA,
+            anexarObservacao(acao.getObservacaoUsuario(), motivo))) {
+            return false;
+        }
+        return limparAposEncerrar(acao, projeto, motivo);
+    }
+
+    private boolean limparAposEncerrar(AcaoPendente acao, Projeto projeto, String motivo) {
         hooks.apagarMensagemTelegramDaAcao(acao);
         hooks.descartarRascunhosPendentes(acao);
         hooks.registrarInteracao(
@@ -313,6 +328,7 @@ class AutoAtendimentoConversaHandler {
             motivo,
             acao.getModoOrigem()
         );
+        return true;
     }
 
     private boolean mensagemClienteAcionavel(MensagemConversa mensagem) {

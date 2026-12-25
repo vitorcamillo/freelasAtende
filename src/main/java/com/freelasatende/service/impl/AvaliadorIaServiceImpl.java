@@ -105,8 +105,7 @@ public class AvaliadorIaServiceImpl implements AvaliadorIaService {
             );
 
             if (resposta == null || resposta.isBlank()) {
-                log.warn("IA retornou resposta vazia ao avaliar projeto {}", projeto.getId());
-                return AvaliacaoResultado.builder().capaz(false).motivoRecusa("IA retornou resposta vazia").build();
+                throw new IaProvider.IaProviderException("IA retornou resposta vazia", -1, true);
             }
 
             // Resposta sem decisao utilizavel (SIM/NAO) nao pode virar recusa:

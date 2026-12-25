@@ -37,7 +37,7 @@ import static org.mockito.Mockito.when;
 class AutoAtendimentoProjetoHandlerTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final AcaoPendenteRepository acaoPendenteRepository = mock(AcaoPendenteRepository.class);
+    private final AcaoPendenteRepository acaoPendenteRepository = RepositorioDeAcoesMock.semDisputa();
     private final ProjetoRepository projetoRepository = mock(ProjetoRepository.class);
     private final GerenciadorConexoesService gerenciadorConexoes = mock(GerenciadorConexoesService.class);
     private final AutoAtendimentoProjetoHandler.Hooks hooks = mock(AutoAtendimentoProjetoHandler.Hooks.class);
@@ -385,12 +385,9 @@ class AutoAtendimentoProjetoHandlerTest {
 
         handler.criarAbordagemInicialProjeto(projeto, ModoSistema.REGULAR);
 
-        verify(acaoPendenteRepository).save(argThat(acao ->
-            acao == pendenteAntigo && acao.getStatus() == StatusAcaoPendente.REJEITADA
-        ));
-        verify(acaoPendenteRepository).save(argThat(acao ->
-            acao == pendenteDuplicado && acao.getStatus() == StatusAcaoPendente.REJEITADA
-        ));
+        // So fecha o card que ainda esta PENDENTE: o que o operador ja aprovou fica como esta.
+        verify(acaoPendenteRepository).encerrarPendente(eq(11L), eq(StatusAcaoPendente.REJEITADA), any(), any());
+        verify(acaoPendenteRepository).encerrarPendente(eq(12L), eq(StatusAcaoPendente.REJEITADA), any(), any());
         verify(hooks).executarAcao(argThat(acao ->
             acao != pendenteAntigo
                 && acao.getTipo() == TipoAcaoPendente.ENVIAR_PERGUNTA

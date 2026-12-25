@@ -8,6 +8,7 @@ import com.freelasatende.model.entity.Proposta;
 import com.freelasatende.model.enums.ModoSistema;
 import com.freelasatende.model.enums.NivelAutonomia;
 import com.freelasatende.model.enums.PlataformaFreela;
+import com.freelasatende.model.enums.StatusAcaoPendente;
 import com.freelasatende.model.enums.StatusProjeto;
 import com.freelasatende.model.enums.TipoAcaoPendente;
 import com.freelasatende.model.enums.TipoInteracao;
@@ -16,6 +17,7 @@ import com.freelasatende.repository.AcaoPendenteRepository;
 import com.freelasatende.repository.ProjetoRepository;
 import com.freelasatende.service.interfaceServico.GerenciadorConexoesService;
 import com.freelasatende.util.AtendimentoTextos;
+import com.freelasatende.util.RedatorSegredos;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 
@@ -26,6 +28,7 @@ import static com.freelasatende.service.impl.AutoAtendimentoTextHelper.descrever
 import static com.freelasatende.service.impl.AutoAtendimentoTextHelper.formatarContextoProjeto;
 import static com.freelasatende.service.impl.AutoAtendimentoTextHelper.formatarMoeda;
 import static com.freelasatende.service.impl.AutoAtendimentoTextHelper.primeiraDuvida;
+import static com.freelasatende.service.impl.GravacaoAcaoPendente.aposEnvio;
 
 @Slf4j
 class AutoAtendimentoProjetoHandler {
@@ -70,6 +73,10 @@ class AutoAtendimentoProjetoHandler {
     }
 
     void tratarProposta(Projeto projeto, Proposta proposta, ModoSistema modo) throws JsonProcessingException {
+        if (existeAcaoPendenteDoProjeto(projeto)) {
+            // Ja existe acao deste projeto esperando o operador: quem decide sobre ela e ele.
+            return;
+        }
         boolean temMargem = hooks.temMargemParaGastarConexao(projeto);
         String origemValor = descreverOrigemValor(projeto, proposta);
         String resumo = "Aprovar envio de proposta em " + formatarMoeda(proposta.getValorProposto())
@@ -110,11 +117,16 @@ class AutoAtendimentoProjetoHandler {
             modo
         );
 
-        if (acao == null) {
+        if (acao == null || acao.getTipo() != TipoAcaoPendente.ENVIAR_PROPOSTA) {
             return;
         }
 
         if (operationalSafetyPolicy.clientWritePathEnabled(realWriteEnabled, realWriteSimulateEnabled)) {
+            if (!GravacaoAcaoPendente.transicao(
+                acaoPendenteRepository, acao, StatusAcaoPendente.PENDENTE, StatusAcaoPendente.APROVADA)) {
+                log.info("Proposta do projeto {} ja decidida por outra execucao; envio automatico cancelado", projeto.getId());
+                return;
+            }
             try {
                 hooks.executarAcao(acao);
             } catch (RuntimeException | JsonProcessingException e) {
@@ -132,21 +144,10 @@ class AutoAtendimentoProjetoHandler {
                     }
                     throw (RuntimeException) e;
                 }
-                registrarFalhaPropostaSemRetentativa(projeto, acao, modo, e);
+                registrarFalhaProposta(projeto, acao, modo, e);
                 return;
             }
-            acao.setStatus(com.freelasatende.model.enums.StatusAcaoPendente.EXECUTADA);
-            acao.setDataAtualizacao(LocalDateTime.now());
-            acaoPendenteRepository.save(acao);
-            projeto.setStatus(StatusProjeto.EM_ANALISE);
-            projeto.setFoiProcessado(true);
-            projeto.setDataProcessamento(LocalDateTime.now());
-            projetoRepository.save(projeto);
-            hooks.registrarInteracao(projeto, TipoInteracao.PROJETO_APROVADO,
-                realWriteEnabled
-                    ? "Candidatura inicial curta enviada automaticamente"
-                    : "Candidatura inicial curta simulada automaticamente",
-                modo);
+            concluirEnvioDaProposta(projeto, acao, modo);
             return;
         }
 
@@ -161,63 +162,76 @@ class AutoAtendimentoProjetoHandler {
         hooks.notificarAcaoPendente(acao);
     }
 
-    private void registrarFalhaPropostaSemRetentativa(
-        Projeto projeto,
-        AcaoPendente acao,
-        ModoSistema modo,
-        Exception erro
-    ) {
-        MarketplaceAdapterErrorType tipo = tipoMarketplaceNaCadeia(erro);
-        acao.setStatus(com.freelasatende.model.enums.StatusAcaoPendente.ERRO);
-        acao.setObservacaoUsuario(
-            "Proposta automatica nao enviada: " + mensagemErro(erro)
-                + ". Nao retentar automaticamente; revisar a acao antes de novo envio."
-        );
+    /** A proposta ja saiu: nenhum passo daqui em diante a transforma em falha nem libera outro envio. */
+    private void concluirEnvioDaProposta(Projeto projeto, AcaoPendente acao, ModoSistema modo) {
+        aposEnvio(acao, "marcar a acao como executada", () -> GravacaoAcaoPendente.transicao(
+            acaoPendenteRepository, acao, StatusAcaoPendente.APROVADA, StatusAcaoPendente.EXECUTADA));
+        aposEnvio(acao, "concluir o projeto", () -> {
+            projeto.setStatus(StatusProjeto.EM_ANALISE);
+            projeto.setFoiProcessado(true);
+            projeto.setDataProcessamento(LocalDateTime.now());
+            projetoRepository.save(projeto);
+        });
+        aposEnvio(acao, "registrar o envio no historico", () -> hooks.registrarInteracao(projeto,
+            TipoInteracao.PROJETO_APROVADO,
+            realWriteEnabled
+                ? "Candidatura inicial curta enviada automaticamente"
+                : "Candidatura inicial curta simulada automaticamente",
+            modo));
+    }
+
+    private void registrarFalhaProposta(Projeto projeto, AcaoPendente acao, ModoSistema modo, Exception erro) {
+        MarketplaceAdapterErrorType tipo = FalhaDeEnvio.tipo(erro);
+        boolean indisponivel = tipo == MarketplaceAdapterErrorType.OPERACAO_INDISPONIVEL;
+        // Sessao expirada ou rede fora: nada saiu, e o projeto volta a ser tentado depois do login.
+        String motivoAdiamento = AbordagemAdiada.motivo(erro);
+        String detalhe = mensagemErro(erro);
+        acao.setStatus(StatusAcaoPendente.ERRO);
+        acao.setObservacaoUsuario(motivoAdiamento != null ? motivoAdiamento : observacaoSemRetentativa(erro, detalhe));
         acao.setDataAtualizacao(LocalDateTime.now());
         acaoPendenteRepository.save(acao);
 
-        projeto.setStatus(tipo == MarketplaceAdapterErrorType.OPERACAO_INDISPONIVEL
-            ? StatusProjeto.IGNORADO
-            : StatusProjeto.EM_ANALISE);
-        projeto.setMotivoRecusa(tipo == MarketplaceAdapterErrorType.OPERACAO_INDISPONIVEL
-            ? mensagemErro(erro)
-            : null);
-        projeto.setFoiProcessado(true);
+        projeto.setStatus(indisponivel ? StatusProjeto.IGNORADO : StatusProjeto.EM_ANALISE);
+        projeto.setMotivoRecusa(indisponivel ? detalhe : null);
+        projeto.setFoiProcessado(motivoAdiamento == null);
         projeto.setDataProcessamento(LocalDateTime.now());
         projetoRepository.save(projeto);
+        // Depois de concluir o projeto: uma falha aqui nao pode deixa-lo aberto para outro envio.
+        descartarRascunhosSemInterromper(acao);
         hooks.registrarInteracao(
             projeto,
             TipoInteracao.MENSAGEM_ERRO,
-            "Proposta automatica nao enviada e bloqueada contra retentativa: " + mensagemErro(erro),
+            (motivoAdiamento != null
+                ? "Proposta automatica nao enviada; nova tentativa quando a plataforma voltar: "
+                : "Proposta automatica nao enviada e bloqueada contra retentativa: ") + detalhe,
             modo
         );
-        log.warn("Proposta automatica nao enviada; projeto={} plataforma={} tipo={} erro={}",
-            projeto.getId(), PlataformaProjetoHelper.plataformaOuPadrao(projeto), tipo, mensagemErro(erro));
+        log.warn("Proposta automatica sem envio confirmado; projeto={} plataforma={} tipo={} novaTentativa={} erro={}",
+            projeto.getId(), PlataformaProjetoHelper.plataformaOuPadrao(projeto), tipo, motivoAdiamento != null, detalhe);
         log.debug("Stacktrace da falha de proposta automatica do projeto {}", projeto.getId(), erro);
     }
 
-    private MarketplaceAdapterErrorType tipoMarketplaceNaCadeia(Throwable erro) {
-        Throwable atual = erro;
-        while (atual != null) {
-            if (atual instanceof MarketplaceAdapterException marketplaceError) {
-                return marketplaceError.getType();
-            }
-            atual = atual.getCause();
+    private void descartarRascunhosSemInterromper(AcaoPendente acao) {
+        try {
+            hooks.descartarRascunhosPendentes(acao);
+        } catch (RuntimeException e) {
+            log.warn("Rascunhos da acao {} nao foram descartados: {}", acao.getId(), RedatorSegredos.mensagemSegura(e));
         }
-        return MarketplaceAdapterErrorType.FALHA_DESCONHECIDA;
+    }
+
+    private static String observacaoSemRetentativa(Exception erro, String detalhe) {
+        return FalhaDeEnvio.incerto(erro)
+            ? FalhaDeEnvio.CONFERIR_ANTES_DE_REENVIAR
+            : "Proposta automatica nao enviada: " + detalhe
+                + ". Nao retentar automaticamente; revisar a acao antes de novo envio.";
     }
 
     private String mensagemErro(Throwable erro) {
-        Throwable atual = erro;
         Throwable raiz = erro;
-        while (atual != null) {
-            raiz = atual;
-            atual = atual.getCause();
+        while (raiz != null && raiz.getCause() != null) {
+            raiz = raiz.getCause();
         }
-        String mensagem = raiz != null ? raiz.getMessage() : null;
-        return mensagem == null || mensagem.isBlank()
-            ? (raiz != null ? raiz.getClass().getSimpleName() : "erro sem detalhe")
-            : mensagem;
+        return RedatorSegredos.mensagemSegura(raiz);
     }
 
     void criarAbordagemInicialProjeto(Projeto projeto, ModoSistema modo) throws JsonProcessingException {
@@ -233,7 +247,9 @@ class AutoAtendimentoProjetoHandler {
         // deste projeto, esta execucao termina sem efeito — sem nova interacao
         // de atendimento nem nova notificacao. (Rodando sob o monitor do
         // servico, a checagem e a criacao sao atomicas na JVM.)
-        boolean pendenciaJaRegistrada = existeAcaoPendenteDoProjeto(projeto);
+        if (existeAcaoPendenteDoProjeto(projeto)) {
+            return;
+        }
         AcaoPendente acao = hooks.criarOuRecuperarAcaoProjeto(
             projeto,
             TipoAcaoPendente.ENVIAR_PERGUNTA,
@@ -242,7 +258,7 @@ class AutoAtendimentoProjetoHandler {
             mensagemAbordagem,
             modo
         );
-        if (acao == null || pendenciaJaRegistrada) {
+        if (acao == null) {
             return;
         }
 
@@ -259,7 +275,7 @@ class AutoAtendimentoProjetoHandler {
         return acaoPendenteRepository.findFirstByPlataformaAndProjetoIdAndStatusOrderByDataCriacaoDesc(
             PlataformaProjetoHelper.plataformaOuPadrao(projeto),
             projeto.getId(),
-            com.freelasatende.model.enums.StatusAcaoPendente.PENDENTE
+            StatusAcaoPendente.PENDENTE
         ).isPresent();
     }
 
@@ -455,6 +471,8 @@ class AutoAtendimentoProjetoHandler {
         );
 
         void executarAcao(AcaoPendente acao) throws JsonProcessingException;
+
+        void descartarRascunhosPendentes(AcaoPendente acao);
 
         boolean temMargemParaGastarConexao(Projeto projeto);
     }

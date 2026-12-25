@@ -5,12 +5,16 @@ import com.freelasatende.model.enums.ModoSistema;
 import com.freelasatende.model.enums.PlataformaFreela;
 
 import java.util.Collection;
+import java.util.List;
 
 public interface AutoAtendimentoService {
 
     void processarProjeto(Projeto projeto, ModoSistema modo);
 
     String reprocessarProjetoIgnorado(Long projetoId, ModoSistema modo);
+
+    /** Projetos cujo primeiro contato nao saiu por sessao expirada ou rede fora do ar, para nova tentativa. */
+    List<Projeto> abordagensAdiadas(PlataformaFreela plataforma);
 
     void sincronizarInbox(ModoSistema modo);
 

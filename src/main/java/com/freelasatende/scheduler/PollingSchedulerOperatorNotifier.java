@@ -43,8 +43,8 @@ final class PollingSchedulerOperatorNotifier {
         }
 
         String travaCliente = realWriteEnabled
-            ? (realWriteSimulateEnabled ? "SIMULACAO" : "ENVIO REAL HABILITADO")
-            : "BLOQUEADA";
+            ? "ENVIO REAL HABILITADO"
+            : (realWriteSimulateEnabled ? "SIMULACAO" : "BLOQUEADA");
 
         boolean enviado = enviarNotificacaoSegura(
             "🧑‍💻 *Diário do junior*\n\n"

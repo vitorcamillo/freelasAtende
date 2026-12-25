@@ -65,7 +65,7 @@ class DeduplicacaoMensagemRecebidaTest {
         controleReenvio = new ControleReenvioAlerta();
         adapter = mock(MarketplaceAdapter.class);
         avaliadorIaService = mock(AvaliadorIaService.class);
-        acaoPendenteRepository = mock(AcaoPendenteRepository.class);
+        acaoPendenteRepository = RepositorioDeAcoesMock.semDisputa();
         projetoRepository = mock(ProjetoRepository.class);
         hooks = mock(AutoAtendimentoConversaHandler.Hooks.class);
         pendente = AcaoPendente.builder()

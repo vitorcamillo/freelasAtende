@@ -7,6 +7,7 @@ import com.freelasatende.model.entity.Interacao;
 import com.freelasatende.model.entity.Projeto;
 import com.freelasatende.model.enums.ModoSistema;
 import com.freelasatende.model.enums.PlataformaFreela;
+import com.freelasatende.model.enums.ResultadoValidacaoMensagem;
 import com.freelasatende.model.enums.StatusProjeto;
 import com.freelasatende.model.enums.TipoAcaoPendente;
 import com.freelasatende.model.enums.TipoInteracao;
@@ -40,7 +41,9 @@ class AutoAtendimentoActionHooks implements AutoAtendimentoActionExecutor.Hooks 
     private final TelegramMessageFormatter telegramMessageFormatter;
     private final boolean realWriteEnabled;
     private final boolean realWriteSimulateEnabled;
+    private final boolean aprovacaoHumana;
 
+    /** @param aprovacaoHumana o operador leu e aprovou este texto; vale so para esta execucao. */
     AutoAtendimentoActionHooks(
         MarketplaceAdapterRegistry marketplaceAdapterRegistry,
         TelegramService telegramService,
@@ -52,7 +55,8 @@ class AutoAtendimentoActionHooks implements AutoAtendimentoActionExecutor.Hooks 
         QualidadeRascunhoService qualidadeRascunhoService,
         TelegramMessageFormatter telegramMessageFormatter,
         boolean realWriteEnabled,
-        boolean realWriteSimulateEnabled
+        boolean realWriteSimulateEnabled,
+        boolean aprovacaoHumana
     ) {
         this.marketplaceAdapterRegistry = marketplaceAdapterRegistry;
         this.telegramService = telegramService;
@@ -65,6 +69,7 @@ class AutoAtendimentoActionHooks implements AutoAtendimentoActionExecutor.Hooks 
         this.telegramMessageFormatter = telegramMessageFormatter;
         this.realWriteEnabled = realWriteEnabled;
         this.realWriteSimulateEnabled = realWriteSimulateEnabled;
+        this.aprovacaoHumana = aprovacaoHumana;
     }
 
     @Override
@@ -87,8 +92,15 @@ class AutoAtendimentoActionHooks implements AutoAtendimentoActionExecutor.Hooks 
             new MensagemClienteGuardService.ContextoMensagemCliente(plataforma, projetoId, conversaId, tipo, true);
         MensagemClienteGuardService.ValidacaoRascunho validacao =
             mensagemClienteGuardService.validarRascunho(contextoMensagem, mensagem);
-        if (!validacao.permitido()) {
+        // Tom e qualidade sao julgamento de estilo: quem leu e aprovou ja decidiu. Texto vazio,
+        // conteudo inseguro, spam e repetido continuam barrando, com ou sem aprovacao.
+        boolean tomVencidoPelaAprovacao = aprovacaoHumana
+            && validacao.resultado() == ResultadoValidacaoMensagem.BLOQUEADO_TOM_SISTEMA;
+        if (!validacao.permitido() && !tomVencidoPelaAprovacao) {
             throw new IllegalStateException("Conteúdo bloqueado pelo guardião de saída: " + validacao.motivo());
+        }
+        if (aprovacaoHumana) {
+            return;
         }
         QualidadeRascunhoDTO qualidade = qualidadeRascunhoService.avaliar(
             mensagem,

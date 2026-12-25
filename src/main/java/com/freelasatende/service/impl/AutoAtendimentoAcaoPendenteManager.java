@@ -101,7 +101,7 @@ class AutoAtendimentoAcaoPendenteManager {
             return existente.get();
         }
 
-        boolean permitido = validarERegistrarMensagem(
+        String motivoBloqueio = validarERegistrarMensagem(
             plataforma,
             conversa.getIdProjeto(),
             conversa.getIdConversa(),
@@ -110,10 +110,22 @@ class AutoAtendimentoAcaoPendenteManager {
             modo,
             conversa.getNomeProjeto()
         );
-        if (!permitido) {
-            return null;
+        if (motivoBloqueio == null) {
+            return criarAcaoConversa(plataforma, conversa, resumo, payloadJson, modo);
         }
+        return criarAcaoConversa(plataforma, conversa,
+            "⚠️ Rascunho da IA barrado: " + motivoBloqueio + ". Escreva a resposta ou peça outra à IA.",
+            AutoAtendimentoPayloadHelper.barrarRascunhoPayload(objectMapper, payloadJson, motivoBloqueio),
+            modo);
+    }
 
+    private AcaoPendente criarAcaoConversa(
+        PlataformaFreela plataforma,
+        ConversaResumo conversa,
+        String resumo,
+        String payloadJson,
+        ModoSistema modo
+    ) {
         return acaoPendenteRepository.save(AcaoPendente.builder()
             .plataforma(plataforma)
             .projetoId(conversa.getIdProjeto())
@@ -158,19 +170,7 @@ class AutoAtendimentoAcaoPendenteManager {
             modo
         );
 
-        return acaoPendenteRepository.save(AcaoPendente.builder()
-            .plataforma(plataforma)
-            .projetoId(conversa.getIdProjeto())
-            .conversaId(conversa.getIdConversa())
-            .tipo(TipoAcaoPendente.RESPONDER_CONVERSA)
-            .status(StatusAcaoPendente.PENDENTE)
-            .modoOrigem(modo)
-            .tituloProjeto(conversa.getNomeProjeto())
-            .resumo(resumo)
-            .payloadJson(payloadJson)
-            .dataCriacao(LocalDateTime.now())
-            .dataAtualizacao(LocalDateTime.now())
-            .build());
+        return criarAcaoConversa(plataforma, conversa, resumo, payloadJson, modo);
     }
 
     void notificarAcaoPendente(AcaoPendente acao) {
@@ -218,7 +218,8 @@ class AutoAtendimentoAcaoPendenteManager {
         telegramService.apagarMensagemDaConta(telegramMessageId);
     }
 
-    boolean validarERegistrarMensagem(
+    /** Registra o rascunho e devolve o motivo do bloqueio, ou null quando ele pode seguir. */
+    String validarERegistrarMensagem(
         PlataformaFreela plataforma,
         Long projetoId,
         Long conversaId,
@@ -254,13 +255,13 @@ class AutoAtendimentoAcaoPendenteManager {
 
         mensagemClienteGuardService.registrarRascunho(contexto, textoCliente, validacao);
         if (validacao.permitido()) {
-            return true;
+            return null;
         }
 
         String motivo = validacao.motivo() != null ? validacao.motivo() : validacao.resultado().name();
         hooks.registrarInteracao(contexto.plataforma(), projetoId, tituloProjeto, TipoInteracao.MENSAGEM_ERRO,
             "Mensagem ao cliente exige revisao antes de envio: " + motivo, modo);
-        return false;
+        return motivo;
     }
 
     void descartarRascunhosPendentes(AcaoPendente acao) {
@@ -283,13 +284,17 @@ class AutoAtendimentoAcaoPendenteManager {
             return;
         }
         try {
-            acao.setPayloadJson(AutoAtendimentoPayloadHelper.registrarTelegramMessageIdPayload(
-                objectMapper,
-                acao.getPayloadJson(),
-                telegramMessageId
-            ));
-            acao.setDataAtualizacao(LocalDateTime.now());
-            acaoPendenteRepository.save(acao);
+            // Sobre o payload que esta no banco: o operador pode ter reescrito o card pelo dashboard.
+            GravacaoAcaoPendente.rascunho(
+                acaoPendenteRepository,
+                acao,
+                AutoAtendimentoPayloadHelper.registrarTelegramMessageIdPayload(
+                    objectMapper,
+                    GravacaoAcaoPendente.payloadAtual(acaoPendenteRepository, acao),
+                    telegramMessageId
+                ),
+                acao.getObservacaoUsuario()
+            );
         } catch (Exception e) {
             log.debug("Nao foi possivel registrar message_id Telegram da acao {}: {}", acao.getId(), e.getMessage());
         }

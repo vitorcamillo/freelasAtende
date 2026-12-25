@@ -319,7 +319,7 @@ class AutoAtendimentoConversaHandlerTest {
             ConversaFixture fixture = criarFixture(plataforma, ModoSistema.REGULAR, List.of(
                 mensagem.id(1L).dataCriacaoMillis(caso[0]).build(), mensagem.id(2L).dataCriacaoMillis(caso[1]).build()));
             var hooks = new AutoAtendimentoActionHooks(new MarketplaceAdapterRegistry(List.of(fixture.adapter())),
-                null, null, null, null, null, null, null, null, false, false);
+                null, null, null, null, null, null, null, null, false, false, false);
             RespostaPayload payload = RespostaPayload.builder().plataforma(plataforma).conversaId(77L).build();
 
             payload.setMensagemGatilhoId(caso[2]);

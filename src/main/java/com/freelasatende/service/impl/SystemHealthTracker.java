@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Deque;
 import java.util.LinkedHashMap;
@@ -31,6 +32,8 @@ public class SystemHealthTracker {
     private final AtomicInteger errosTelegramHoje = new AtomicInteger(0);
     private final AtomicInteger errosOutrosHoje = new AtomicInteger(0);
 
+    private final AtomicReference<LocalDate> diaDosContadores = new AtomicReference<>(LocalDate.now());
+
     private final AtomicReference<String> ultimoErroScraper = new AtomicReference<>(null);
     private final AtomicReference<String> ultimoErroIa = new AtomicReference<>(null);
     private final AtomicReference<String> ultimoErroTelegram = new AtomicReference<>(null);
@@ -45,6 +48,7 @@ public class SystemHealthTracker {
      * Registra um erro no subsistema especificado.
      */
     public void registrarErro(String subsistema, String errorId, String mensagem) {
+        virarODia();
         ErroRecente erro = new ErroRecente(errorId, subsistema, mensagem, LocalDateTime.now());
         errosRecentes.addFirst(erro);
         while (errosRecentes.size() > MAX_ERROS_RECENTES) {
@@ -70,6 +74,18 @@ public class SystemHealthTracker {
         log.warn("[HEALTH] Erro em {}: {} (errorId: {})", subsistema, mensagem, errorId);
     }
 
+    /** Zera os contadores "hoje" na primeira leitura ou erro do dia seguinte. */
+    private void virarODia() {
+        LocalDate hoje = LocalDate.now();
+        LocalDate contado = diaDosContadores.get();
+        if (!hoje.equals(contado) && diaDosContadores.compareAndSet(contado, hoje)) {
+            errosScraperHoje.set(0);
+            errosIaHoje.set(0);
+            errosTelegramHoje.set(0);
+            errosOutrosHoje.set(0);
+        }
+    }
+
     /**
      * Registra sucesso de operação no subsistema.
      */
@@ -93,6 +109,7 @@ public class SystemHealthTracker {
      * Retorna o total de erros do dia.
      */
     public int getTotalErrosHoje() {
+        virarODia();
         return errosScraperHoje.get() + errosIaHoje.get()
             + errosTelegramHoje.get() + errosOutrosHoje.get();
     }

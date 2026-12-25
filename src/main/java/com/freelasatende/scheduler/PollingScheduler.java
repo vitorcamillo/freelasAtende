@@ -152,14 +152,7 @@ public class PollingScheduler {
         DashboardController.enviarLog("DEBUG", "Verificando novos projetos...");
 
         try {
-            // Verifica limite de conexões
-            if (!gerenciadorConexoes.temConexoesDisponiveis()) {
-                log.warn("Limite de conexões diárias atingido. Aguardando amanhã.");
-                DashboardController.enviarLog("WARN", "Limite de conexoes diarias atingido");
-                verificacaoEmAndamento.set(false);
-                return;
-            }
-
+            int errosAntes = errosConsecutivos.get();
             long pendenciasAntes = contarPendenciasSeguro();
             ModoSistema modoCiclo = modoAtual.get();
             int projetosLidos = 0;
@@ -188,8 +181,8 @@ public class PollingScheduler {
             long pendenciasDepois = contarPendenciasSeguro();
             operatorNotifier().notificarDiarioOperacional(projetosLidos, pendenciasAntes, pendenciasDepois, modoCiclo);
 
-            // Reset erros consecutivos em sucesso
-            errosConsecutivos.set(0);
+            // So zera se nenhuma plataforma falhou neste ciclo; senao o alerta nunca dispararia.
+            errosConsecutivos.compareAndSet(errosAntes, 0);
 
             if (projetosLidos == 0) {
                 log.debug("Nenhum projeto novo encontrado");
@@ -251,6 +244,10 @@ public class PollingScheduler {
                 return null;
             }
 
+            if (!gerenciadorConexoes.temConexoesDisponiveis() && adapter.capabilities().conexoes()) {
+                log.warn("Limite de conexoes diarias atingido em {}; aguardando amanha.", plataforma.label());
+                return null;
+            }
             boolean precisaMarcarRenovacao = gerenciadorConexoes.precisaRenovarSessao();
             if (deveVerificarLoginAntesDoCiclo(plataforma) && !adapter.verificarLogin()) {
                 registrarSessaoInvalida(plataforma, "polling");
@@ -265,7 +262,7 @@ public class PollingScheduler {
 
             List<Projeto> projetos = adapter.buscarProjetosNovos();
             log.info("Polling {}: discovery concluido, projetosLidos={}", plataforma.label(), projetos.size());
-            return FilasMarketplace.Fila.de(plataforma, projetos);
+            return FilasMarketplace.Fila.de(plataforma, projetos, autoAtendimentoService.abordagensAdiadas(plataforma));
         } catch (Exception e) {
             tratarFalhaMarketplace(plataforma, e);
             return null;
@@ -446,6 +443,8 @@ public class PollingScheduler {
     }
 
     public void pausar() {
+        // Pausa manual vale ate alguem retomar: com o AUTO ligado o ciclo seguinte a desfaria.
+        autoAtivo.set(false);
         pausado.set(true);
         log.info("Sistema PAUSADO");
     }

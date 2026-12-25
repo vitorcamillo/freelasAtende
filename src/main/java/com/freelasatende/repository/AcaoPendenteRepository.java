@@ -38,6 +38,58 @@ public interface AcaoPendenteRepository extends JpaRepository<AcaoPendente, Long
     );
 
     /**
+     * Troca o rascunho so enquanto a acao estiver PENDENTE. Um {@code save()} da entidade
+     * inteira, carregada antes de uma chamada longa a IA, regravaria PENDENTE por cima de uma
+     * acao ja aprovada e enviada. Retorna 0 quando ela foi tratada no meio do caminho.
+     */
+    @Transactional
+    @Modifying
+    @Query("update AcaoPendente a set a.payloadJson = :payloadJson, a.observacaoUsuario = :observacao, "
+        + "a.dataAtualizacao = :agora where a.id = :acaoId "
+        + "and a.status = com.freelasatende.model.enums.StatusAcaoPendente.PENDENTE")
+    int atualizarRascunhoPendente(
+        @Param("acaoId") Long acaoId,
+        @Param("payloadJson") String payloadJson,
+        @Param("observacao") String observacao,
+        @Param("agora") LocalDateTime agora
+    );
+
+    /** Encerra a acao com uma observacao, tambem so enquanto ela estiver PENDENTE. */
+    @Transactional
+    @Modifying
+    @Query("update AcaoPendente a set a.status = :novoStatus, a.observacaoUsuario = :observacao, "
+        + "a.dataAtualizacao = :agora where a.id = :acaoId "
+        + "and a.status = com.freelasatende.model.enums.StatusAcaoPendente.PENDENTE")
+    int encerrarPendente(
+        @Param("acaoId") Long acaoId,
+        @Param("novoStatus") StatusAcaoPendente novoStatus,
+        @Param("observacao") String observacao,
+        @Param("agora") LocalDateTime agora
+    );
+
+    /** Encerra um card ainda PENDENTE so se ninguem mexeu nele desde que o payload foi lido. */
+    @Transactional
+    @Modifying
+    @Query("update AcaoPendente a set a.status = :novoStatus, a.observacaoUsuario = :observacao, "
+        + "a.dataAtualizacao = :agora where a.id = :acaoId and a.payloadJson = :payloadLido "
+        + "and a.status = com.freelasatende.model.enums.StatusAcaoPendente.PENDENTE")
+    int encerrarPendenteIntocada(
+        @Param("acaoId") Long acaoId,
+        @Param("payloadLido") String payloadLido,
+        @Param("novoStatus") StatusAcaoPendente novoStatus,
+        @Param("observacao") String observacao,
+        @Param("agora") LocalDateTime agora
+    );
+
+    /** Status gravado agora, sem passar pela entidade em memoria. */
+    @Query("select a.status from AcaoPendente a where a.id = :acaoId")
+    StatusAcaoPendente buscarStatus(@Param("acaoId") Long acaoId);
+
+    /** Payload gravado agora: a consulta por coluna nao devolve a entidade velha da sessao. */
+    @Query("select a.payloadJson from AcaoPendente a where a.id = :acaoId")
+    String buscarPayload(@Param("acaoId") Long acaoId);
+
+    /**
      * Descarta a acao de uma execucao que perdeu a posse do projeto: UPDATE direto (fora do
      * fencing de gravacao), so enquanto ela ainda estiver PENDENTE ou APROVADA.
      */
@@ -123,6 +175,20 @@ public interface AcaoPendenteRepository extends JpaRepository<AcaoPendente, Long
         PlataformaFreela plataforma,
         TipoAcaoPendente tipo,
         StatusAcaoPendente status
+    );
+
+    Optional<AcaoPendente> findFirstByPlataformaAndProjetoIdAndTipoInOrderByIdDesc(
+        PlataformaFreela plataforma,
+        Long projetoId,
+        Collection<TipoAcaoPendente> tipos
+    );
+
+    boolean existsByPlataformaAndProjetoIdAndTipoInAndObservacaoUsuarioInAndDataCriacaoBefore(
+        PlataformaFreela plataforma,
+        Long projetoId,
+        Collection<TipoAcaoPendente> tipos,
+        Collection<String> observacoes,
+        LocalDateTime limite
     );
 
     List<AcaoPendente> findByPlataformaAndProjetoIdAndTipoAndStatusOrderByDataCriacaoDesc(

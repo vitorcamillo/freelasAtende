@@ -37,6 +37,7 @@ class ConfirmacaoDonoAntesDoEnvioTest {
         mock(QualidadeRascunhoService.class),
         mock(TelegramMessageFormatter.class),
         true,
+        false,
         false
     );
 

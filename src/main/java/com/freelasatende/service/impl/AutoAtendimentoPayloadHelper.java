@@ -63,6 +63,18 @@ final class AutoAtendimentoPayloadHelper {
         return objectMapper.writeValueAsString(payload);
     }
 
+    /** Rascunho barrado pelo guardiao: o card guarda o motivo, nunca o texto barrado. */
+    static String barrarRascunhoPayload(ObjectMapper objectMapper, String payloadJson, String motivo) {
+        ObjectNode payload = lerPayloadObjetoSeguro(objectMapper, payloadJson);
+        payload.put("mensagem", "");
+        payload.put("analiseIa", "O rascunho da IA foi barrado pelo guardiao e nao pode ser enviado: " + motivo);
+        ArrayNode riscos = payload.get("riscosDecisao") instanceof ArrayNode atuais
+            ? atuais
+            : payload.putArray("riscosDecisao");
+        riscos.add("guardiao_qualidade: rascunho da IA barrado: " + motivo);
+        return payload.toString();
+    }
+
     static JsonNode lerPayloadSeguro(ObjectMapper objectMapper, String payloadJson) {
         if (payloadJson == null || payloadJson.isBlank()) {
             return objectMapper.createObjectNode();

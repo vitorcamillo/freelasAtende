@@ -40,8 +40,9 @@ class AutoAtendimentoProjetoProcessor {
     private static final Duration WORKANA_SEM_CONEXOES_COOLDOWN = Duration.ofDays(7);
     /** Por quanto tempo a reivindicacao de um projeto barra outra instancia. */
     private static final Duration PRAZO_REIVINDICACAO = Duration.ofMinutes(10);
+    /** Nas demais plataformas: espera entre tentativas enquanto a sessao expirada nao e renovada. */
+    private static final Duration SESSAO_EXPIRADA_COOLDOWN = Duration.ofHours(1);
     private static final String RESUMO_ABORDAGEM_INICIAL_AUTOMATICA = "Abordagem inicial automatica | ";
-    private static final String OBSERVACAO_SESSAO_INVALIDA = "falha de sessao/autorizacao do marketplace";
     private static final String OBSERVACAO_SEM_CONEXOES = "limite semanal de conexoes do Workana";
 
     interface Hooks {
@@ -93,7 +94,7 @@ class AutoAtendimentoProjetoProcessor {
                 return;
             }
 
-            if (envioWorkanaBloqueadoRecentemente(projeto, modo)) {
+            if (envioBloqueadoRecentemente(projeto, reavaliacaoExplicita)) {
                 return;
             }
 
@@ -114,6 +115,9 @@ class AutoAtendimentoProjetoProcessor {
             AvaliacaoResultado avaliacao = reavaliacaoExplicita
                 ? avaliadorIaService.reavaliarProjeto(detalhado)
                 : avaliadorIaService.avaliarProjeto(detalhado);
+            if (avaliacao.getFalhaTecnica() != null) {
+                throw new IaIndisponivelException(avaliacao.getMotivoRecusa(), avaliacao.getFalhaTecnica());
+            }
             healthTracker.registrarSucesso("IA");
             if (!confirmarReivindicacao(detalhado)) {
                 log.info("Projeto {} perdeu a reivindicacao para outra execucao durante a avaliacao; sem efeitos.",
@@ -162,9 +166,16 @@ class AutoAtendimentoProjetoProcessor {
                 return;
             }
             healthTracker.registrarErro("IA", "processar-projeto-" + projeto.getId(), e.getMessage());
+            if (e instanceof IaIndisponivelException ia && !reavaliacaoExplicita) {
+                // O avaliador ja registrou a falha no historico. Aqui o projeto fica sem conclusao, para
+                // ser avaliado quando a IA voltar, e o agendador encerra a fila deste ciclo e avisa.
+                throw ia;
+            }
             log.error("Erro ao processar projeto {}: {}", projeto.getId(), e.getMessage(), e);
-            hooks.registrarInteracao(projeto, TipoInteracao.ERRO_SISTEMA,
-                "Falha no processamento do projeto: " + e.getMessage(), modo);
+            if (!IaIndisponivelException.naCadeia(e)) {
+                hooks.registrarInteracao(projeto, TipoInteracao.ERRO_SISTEMA,
+                    "Falha no processamento do projeto: " + e.getMessage(), modo);
+            }
             if (reavaliacaoExplicita) {
                 throw new IllegalStateException("Falha no reprocessamento explicito", e);
             }
@@ -278,57 +289,66 @@ class AutoAtendimentoProjetoProcessor {
         return adapter.capabilities().conexoes() && !gerenciadorConexoes.temConexoesDisponiveis();
     }
 
-    private boolean envioWorkanaBloqueadoRecentemente(Projeto projeto, ModoSistema modo) {
-        // Mesmo gate da abordagem inicial automatica, que envia em qualquer modo (inclusive
-        // ENSINAMENTO): se o cooldown exigisse modo sem aprovacao humana, ele nunca valeria
-        // em ENSINAMENTO e cada projeto novo gastaria uma avaliacao de IA ate falhar no envio.
+    /**
+     * Sem isto, com a sessao da plataforma expirada cada projeto novo gastaria uma avaliacao de IA
+     * ate falhar no envio. Mesmo gate da abordagem inicial automatica, que envia em qualquer modo
+     * (inclusive ENSINAMENTO): se exigisse modo sem aprovacao humana, nunca valeria em ENSINAMENTO.
+     */
+    private boolean envioBloqueadoRecentemente(Projeto projeto, boolean reavaliacaoExplicita) {
         if (!realWriteEnabled
-            || !operationalSafetyPolicy.clientWritePathEnabled(realWriteEnabled, realWriteSimulateEnabled)
-            || PlataformaProjetoHelper.plataformaOuPadrao(projeto) != PlataformaFreela.WORKANA) {
+            || !operationalSafetyPolicy.clientWritePathEnabled(realWriteEnabled, realWriteSimulateEnabled)) {
+            return false;
+        }
+        PlataformaFreela plataforma = PlataformaProjetoHelper.plataformaOuPadrao(projeto);
+        if (reavaliacaoExplicita && plataforma != PlataformaFreela.WORKANA) {
+            // O operador pode ter acabado de renovar a sessao.
             return false;
         }
 
-        Optional<AcaoPendente> ultimaFalha = acaoPendenteRepository
-            .findFirstByPlataformaAndTipoAndStatusOrderByDataAtualizacaoDesc(
-                PlataformaFreela.WORKANA,
-                TipoAcaoPendente.ENVIAR_PERGUNTA,
-                StatusAcaoPendente.ERRO
-            )
-            .filter(this::falhaInicialWorkanaPorAutorizacao);
-        if (ultimaFalha.isEmpty()) {
-            return false;
+        for (TipoAcaoPendente tipo : AbordagemAdiada.TIPOS) {
+            AcaoPendente ultimaFalha = acaoPendenteRepository
+                .findFirstByPlataformaAndTipoAndStatusOrderByDataAtualizacaoDesc(plataforma, tipo, StatusAcaoPendente.ERRO)
+                .filter(acao -> falhaInicialPorAutorizacao(plataforma, acao))
+                .orElse(null);
+            if (ultimaFalha == null) {
+                continue;
+            }
+            LocalDateTime dataFalha = Optional.ofNullable(ultimaFalha.getDataAtualizacao())
+                .orElse(ultimaFalha.getDataCriacao());
+            Duration cooldown = cooldownDoEnvio(plataforma, ultimaFalha);
+            if (dataFalha != null && !dataFalha.isBefore(LocalDateTime.now().minus(cooldown))) {
+                log.warn(
+                    "{} com envio inicial bloqueado por falha recente de autorizacao; projeto {} nao sera avaliado pela IA nesta rodada. ultimaAcao={} falhaEm={} cooldownHoras={}",
+                    plataforma.label(),
+                    projeto.getId(),
+                    ultimaFalha.getId(),
+                    dataFalha,
+                    cooldown.toHours()
+                );
+                return true;
+            }
         }
-
-        LocalDateTime dataFalha = Optional.ofNullable(ultimaFalha.get().getDataAtualizacao())
-            .orElse(ultimaFalha.get().getDataCriacao());
-        Duration cooldown = falhaInicialWorkanaPorLimiteConexoes(ultimaFalha.get())
-            ? WORKANA_SEM_CONEXOES_COOLDOWN
-            : WORKANA_ENVIO_BLOQUEADO_COOLDOWN;
-        if (dataFalha == null || dataFalha.isBefore(LocalDateTime.now().minus(cooldown))) {
-            return false;
-        }
-
-        log.warn(
-            "Workana com envio inicial bloqueado por falha recente de autorizacao; projeto {} nao sera avaliado pela IA nesta rodada. ultimaAcao={} falhaEm={} cooldownHoras={}",
-            projeto.getId(),
-            ultimaFalha.get().getId(),
-            dataFalha,
-            cooldown.toHours()
-        );
-        return true;
+        return false;
     }
 
-    private boolean falhaInicialWorkanaPorAutorizacao(AcaoPendente acao) {
-        String resumo = acao.getResumo() != null ? acao.getResumo() : "";
-        String observacao = acao.getObservacaoUsuario() != null ? acao.getObservacaoUsuario() : "";
-        return resumo.startsWith(RESUMO_ABORDAGEM_INICIAL_AUTOMATICA)
-            && (observacao.contains(OBSERVACAO_SESSAO_INVALIDA)
-                || observacao.contains(OBSERVACAO_SEM_CONEXOES));
+    private static Duration cooldownDoEnvio(PlataformaFreela plataforma, AcaoPendente falha) {
+        if (plataforma != PlataformaFreela.WORKANA) {
+            return SESSAO_EXPIRADA_COOLDOWN;
+        }
+        return semConexoesNaWorkana(falha) ? WORKANA_SEM_CONEXOES_COOLDOWN : WORKANA_ENVIO_BLOQUEADO_COOLDOWN;
     }
 
-    private boolean falhaInicialWorkanaPorLimiteConexoes(AcaoPendente acao) {
-        String observacao = acao.getObservacaoUsuario() != null ? acao.getObservacaoUsuario() : "";
-        return observacao.contains(OBSERVACAO_SEM_CONEXOES);
+    private static boolean falhaInicialPorAutorizacao(PlataformaFreela plataforma, AcaoPendente acao) {
+        // Acao aprovada pelo operador que falhou tambem fica em ERRO: so a automatica conta aqui.
+        boolean automatica = acao.getTipo() == TipoAcaoPendente.ENVIAR_PROPOSTA
+            || (acao.getResumo() != null && acao.getResumo().startsWith(RESUMO_ABORDAGEM_INICIAL_AUTOMATICA));
+        return automatica
+            && (AbordagemAdiada.semSessao(acao)
+                || (plataforma == PlataformaFreela.WORKANA && semConexoesNaWorkana(acao)));
+    }
+
+    private static boolean semConexoesNaWorkana(AcaoPendente acao) {
+        return acao.getObservacaoUsuario() != null && acao.getObservacaoUsuario().contains(OBSERVACAO_SEM_CONEXOES);
     }
 
     private Cliente buscarClienteSeDisponivel(MarketplaceAdapter adapter, Projeto projeto) {

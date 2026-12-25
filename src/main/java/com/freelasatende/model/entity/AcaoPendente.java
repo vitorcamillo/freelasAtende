@@ -9,13 +9,16 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.LocalDateTime;
 
 /**
  * Acao aguardando confirmacao do usuario ou execucao posterior.
+ * O UPDATE leva so as colunas alteradas: nota ou rascunho novo nao regrava o status.
  */
 @Entity
+@DynamicUpdate
 @Table(name = "acoes_pendentes")
 @Data
 @Builder

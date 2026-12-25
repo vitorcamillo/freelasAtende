@@ -13,19 +13,23 @@ import com.freelasatende.policy.OperationalSafetyPolicy;
 import com.freelasatende.repository.AcaoPendenteRepository;
 import com.freelasatende.repository.ProjetoRepository;
 import com.freelasatende.service.interfaceServico.GerenciadorConexoesService;
+import com.freelasatende.util.RedatorSegredos;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static com.freelasatende.service.impl.GravacaoAcaoPendente.aposEnvio;
+
 @Slf4j
 class AutoAtendimentoProjetoAbordagemInicial {
 
     /** Recusa pelo limite diario local: recuperavel, o projeto volta a ser tentado depois do reset. */
-    static final String OBSERVACAO_LIMITE_LOCAL =
-        "Limite diario local de conexoes atingido; projeto volta a ser tentado depois da renovacao do contador.";
+    static final String OBSERVACAO_LIMITE_LOCAL = AbordagemAdiada.LIMITE_LOCAL;
 
+    private static final String NAO_CRIAR_PENDENCIA =
+        " Nao criar pendencia de aprovacao para abordagem inicial automatica.";
 
     private static final String RESUMO_ABORDAGEM_INICIAL_AUTOMATICA = "Abordagem inicial automatica | ";
 
@@ -87,20 +91,16 @@ class AutoAtendimentoProjetoAbordagemInicial {
             return true;
         }
 
-        List<AcaoPendente> pendentesAntigos = buscarAcoesPerguntaPorStatus(plataforma, projeto.getId(), StatusAcaoPendente.PENDENTE);
-        for (AcaoPendente pendente : pendentesAntigos) {
-            pendente.setStatus(StatusAcaoPendente.REJEITADA);
-            pendente.setObservacaoUsuario("Mensagem pendente de abordagem inicial removida: primeira mensagem deve ser envio direto.");
-            pendente.setDataAtualizacao(LocalDateTime.now());
-            acaoPendenteRepository.save(pendente);
+        for (AcaoPendente pendente : buscarAcoesPerguntaPorStatus(plataforma, projeto.getId(), StatusAcaoPendente.PENDENTE)) {
+            // So sai da fila o que segue PENDENTE: se o operador aprovou agora, a contagem de
+            // envios aprovados logo abaixo impede a segunda mensagem.
+            GravacaoAcaoPendente.encerrar(acaoPendenteRepository, pendente, StatusAcaoPendente.REJEITADA,
+                "Mensagem pendente de abordagem inicial removida: primeira mensagem deve ser envio direto.");
         }
 
         if (existeAbordagemInicialAutomaticaComErroPermanente(plataforma, projeto.getId())) {
             log.info("Abordagem inicial do projeto {} nao retentada: falha permanente anterior registrada", projeto.getId());
-            projeto.setStatus(StatusProjeto.EM_ANALISE);
-            projeto.setFoiProcessado(true);
-            projeto.setDataProcessamento(LocalDateTime.now());
-            projetoRepository.save(projeto);
+            concluirProjeto(projeto);
             return true;
         }
 
@@ -111,10 +111,7 @@ class AutoAtendimentoProjetoAbordagemInicial {
             List.of(StatusAcaoPendente.APROVADA, StatusAcaoPendente.EXECUTADA)
         ) > 0) {
             log.info("Abordagem inicial do projeto {} nao reenviada: ja existe envio aprovado/executado", projeto.getId());
-            projeto.setStatus(StatusProjeto.EM_ANALISE);
-            projeto.setFoiProcessado(true);
-            projeto.setDataProcessamento(LocalDateTime.now());
-            projetoRepository.save(projeto);
+            concluirProjeto(projeto);
             return true;
         }
 
@@ -126,14 +123,7 @@ class AutoAtendimentoProjetoAbordagemInicial {
             .tituloProjeto(projeto.getTitulo())
             .build();
 
-        return executar(
-            projeto,
-            acao,
-            payloadJson,
-            mensagemAbordagem,
-            modo,
-            false
-        );
+        return executar(projeto, acao, payloadJson, mensagemAbordagem, modo);
     }
 
     private boolean executar(
@@ -141,8 +131,7 @@ class AutoAtendimentoProjetoAbordagemInicial {
         AcaoPendente acao,
         String payloadJson,
         String mensagemAbordagem,
-        ModoSistema modo,
-        boolean pendenciaExistente
+        ModoSistema modo
     ) throws JsonProcessingException {
         LocalDateTime agora = LocalDateTime.now();
         if (acao.getDataCriacao() == null) {
@@ -156,32 +145,12 @@ class AutoAtendimentoProjetoAbordagemInicial {
         acao.setTituloProjeto(projeto.getTitulo());
         acao.setResumo(RESUMO_ABORDAGEM_INICIAL_AUTOMATICA + mensagemAbordagem);
         acao.setPayloadJson(payloadJson);
-        acao.setObservacaoUsuario(pendenciaExistente
-            ? "Pendencia reaproveitada para envio automatico autorizado da abordagem inicial curta."
-            : "Envio automatico autorizado para abordagem inicial curta.");
+        acao.setObservacaoUsuario("Envio automatico autorizado para abordagem inicial curta.");
         acao.setDataAtualizacao(agora);
         acao = acaoPendenteRepository.save(acao);
 
         try {
             hooks.executarAcao(acao);
-            acao.setStatus(StatusAcaoPendente.EXECUTADA);
-            acao.setDataAtualizacao(LocalDateTime.now());
-            acaoPendenteRepository.save(acao);
-
-            projeto.setStatus(StatusProjeto.EM_ANALISE);
-            projeto.setFoiProcessado(true);
-            projeto.setDataProcessamento(LocalDateTime.now());
-            projetoRepository.save(projeto);
-            hooks.registrarInteracao(projeto, TipoInteracao.DUVIDA_ENVIADA,
-                realWriteEnabled
-                    ? (pendenciaExistente
-                        ? "Abordagem inicial curta pendente enviada automaticamente"
-                        : "Abordagem inicial curta enviada automaticamente")
-                    : (pendenciaExistente
-                        ? "Abordagem inicial curta pendente simulada automaticamente"
-                        : "Abordagem inicial curta simulada automaticamente"),
-                modo);
-            return true;
         } catch (RuntimeException | JsonProcessingException e) {
             if (e instanceof DataIntegrityViolationException && ViolacaoProjetoUnico.ehDuplicado(e)) {
                 // ACHADO-FA-CONC-02-1: outra execucao ja gravou este projeto;
@@ -201,7 +170,7 @@ class AutoAtendimentoProjetoAbordagemInicial {
                 }
                 throw (RuntimeException) e;
             }
-            if (falhaOperacionalAntesDoEnvio(e)) {
+            if (falhaOperacional(e)) {
                 registrarFalhaOperacionalSemPendencia(projeto, acao, modo, e);
                 return true;
             }
@@ -212,12 +181,36 @@ class AutoAtendimentoProjetoAbordagemInicial {
                 "Falha ao enviar abordagem inicial automatica: " + e.getMessage(), modo);
             throw e;
         }
+        concluirEnvio(projeto, acao, modo);
+        return true;
+    }
+
+    /** O envio ja aconteceu: nenhum passo daqui em diante o transforma em falha nem libera outro envio. */
+    private void concluirEnvio(Projeto projeto, AcaoPendente acao, ModoSistema modo) {
+        // UPDATE direto, fora do fencing: mesmo que a posse do projeto se perca agora, a acao
+        // precisa constar como enviada para a outra execucao nao repetir a mensagem.
+        aposEnvio(acao, "marcar a acao como executada", () -> GravacaoAcaoPendente.transicao(
+            acaoPendenteRepository, acao, StatusAcaoPendente.APROVADA, StatusAcaoPendente.EXECUTADA));
+        aposEnvio(acao, "concluir o projeto", () -> concluirProjeto(projeto));
+        aposEnvio(acao, "registrar o envio no historico", () -> hooks.registrarInteracao(projeto,
+            TipoInteracao.DUVIDA_ENVIADA,
+            realWriteEnabled
+                ? "Abordagem inicial curta enviada automaticamente"
+                : "Abordagem inicial curta simulada automaticamente",
+            modo));
+    }
+
+    private void concluirProjeto(Projeto projeto) {
+        projeto.setStatus(StatusProjeto.EM_ANALISE);
+        projeto.setFoiProcessado(true);
+        projeto.setDataProcessamento(LocalDateTime.now());
+        projetoRepository.save(projeto);
     }
 
     /**
      * Limite diario local: nada foi enviado. Registra a acao automatica em ERRO com a
      * observacao recuperavel; o projeto NAO e marcado como processado e volta a ser
-     * tentado depois da renovacao do contador (ver AdiamentoPorLimiteLocal).
+     * tentado depois da renovacao do contador (ver AbordagemAdiada).
      */
     private void adiarPorLimiteLocal(Projeto projeto, AcaoPendente acao) {
         acao.setStatus(StatusAcaoPendente.ERRO);
@@ -227,25 +220,13 @@ class AutoAtendimentoProjetoAbordagemInicial {
         log.info("Abordagem inicial do projeto {} adiada: limite diario local de conexoes", projeto.getId());
     }
 
-    private boolean falhaOperacionalAntesDoEnvio(Throwable e) {
-        if (MarketplaceSessionFailure.isSessaoWorkanaInvalida(e)
+    /** Falha de operacao da plataforma ou da rede: registra e segue, sem interromper o ciclo. */
+    private boolean falhaOperacional(Throwable e) {
+        return FalhaDeEnvio.incerto(e)
+            || FalhaDeEnvio.nadaSaiu(e)
+            || MarketplaceSessionFailure.isSessaoWorkanaInvalida(e)
             || MarketplaceSessionFailure.isSessao99FreelasInvalida(e)
-            || MarketplaceSessionFailure.isFalhaTemporariaRede(e)) {
-            return true;
-        }
-        Throwable atual = e;
-        while (atual != null) {
-            if (atual instanceof MarketplaceAdapterException marketplaceError
-                && (marketplaceError.getType() == MarketplaceAdapterErrorType.FALHA_AUTENTICACAO
-                    || marketplaceError.getType() == MarketplaceAdapterErrorType.FALHA_REDE
-                    || marketplaceError.getType() == MarketplaceAdapterErrorType.LIMITE_CONEXOES
-                    || marketplaceError.getType() == MarketplaceAdapterErrorType.OPERACAO_INDISPONIVEL
-                    || marketplaceError.getType() == MarketplaceAdapterErrorType.CONVERSA_INACESSIVEL)) {
-                return true;
-            }
-            atual = atual.getCause();
-        }
-        return false;
+            || MarketplaceSessionFailure.isFalhaTemporariaRede(e);
     }
 
     private void registrarFalhaOperacionalSemPendencia(
@@ -256,29 +237,35 @@ class AutoAtendimentoProjetoAbordagemInicial {
     ) {
         // Circuito remoto: o marketplace recusou por limite de conexoes; marca o gerenciador
         // local para os proximos projetos DA PLATAFORMA seguirem o caminho de adiamento sem POST.
-        if (tipoMarketplaceNaCadeia(erro) == MarketplaceAdapterErrorType.LIMITE_CONEXOES) {
+        if (FalhaDeEnvio.limiteRemoto(erro)) {
             gerenciadorConexoes.marcarLimiteRemotoExterno(PlataformaProjetoHelper.plataformaOuPadrao(projeto));
         }
 
+        String motivoAdiamento = AbordagemAdiada.motivo(erro);
         acao.setStatus(StatusAcaoPendente.ERRO);
-        acao.setObservacaoUsuario(observacaoFalhaOperacional(erro));
+        acao.setObservacaoUsuario(motivoAdiamento != null ? motivoAdiamento : observacaoSemRetentativa(erro));
         acao.setDataAtualizacao(LocalDateTime.now());
         acaoPendenteRepository.save(acao);
 
+        // Sessao expirada ou rede fora: nada saiu, entao o projeto fica aberto para nova tentativa.
         projeto.setStatus(StatusProjeto.EM_ANALISE);
-        projeto.setFoiProcessado(true);
+        projeto.setFoiProcessado(motivoAdiamento == null);
         projeto.setDataProcessamento(LocalDateTime.now());
         projetoRepository.save(projeto);
 
         Throwable raiz = causaRaiz(erro);
-        String mensagemRaiz = mensagemErro(raiz);
+        String mensagemRaiz = RedatorSegredos.mensagemSegura(raiz);
         hooks.registrarInteracao(projeto, TipoInteracao.MENSAGEM_ERRO,
-            "Abordagem inicial automatica nao enviada: falha operacional antes do envio ao cliente: " + mensagemRaiz, modo);
+            (envioSemConfirmacao(erro)
+                ? "Abordagem inicial automatica sem confirmacao da plataforma: "
+                : "Abordagem inicial automatica nao enviada: falha operacional antes do envio ao cliente: ")
+                + mensagemRaiz, modo);
         log.warn(
-            "Abordagem inicial automatica nao enviada antes do envio ao cliente: projeto={} plataforma={} acao={} erro={} causaRaiz={}: {}",
+            "Abordagem inicial automatica sem envio confirmado: projeto={} plataforma={} acao={} novaTentativa={} erro={} causaRaiz={}: {}",
             projeto.getId(),
             PlataformaProjetoHelper.plataformaOuPadrao(projeto).key(),
             acao.getId(),
+            motivoAdiamento != null,
             erro.getClass().getSimpleName(),
             raiz.getClass().getSimpleName(),
             mensagemRaiz
@@ -286,24 +273,22 @@ class AutoAtendimentoProjetoAbordagemInicial {
         log.debug("Stacktrace da falha operacional de abordagem inicial automatica do projeto {}", projeto.getId(), erro);
     }
 
-    private String observacaoFalhaOperacional(Throwable erro) {
-        if (tipoMarketplaceNaCadeia(erro) == MarketplaceAdapterErrorType.LIMITE_CONEXOES) {
+    private String observacaoSemRetentativa(Throwable erro) {
+        if (FalhaDeEnvio.limiteRemoto(erro)) {
             return "Envio automatico nao executado por limite semanal de conexoes do Workana. "
                 + "Nao retentar automaticamente este projeto para nao gastar conexoes quando o limite renovar.";
         }
-        return "Envio automatico nao executado por falha de sessao/autorizacao do marketplace. "
-            + "Nao criar pendencia de aprovacao para abordagem inicial automatica.";
+        if (envioSemConfirmacao(erro)) {
+            return FalhaDeEnvio.CONFERIR_ANTES_DE_REENVIAR + NAO_CRIAR_PENDENCIA;
+        }
+        return "Envio automatico nao executado: a plataforma nao aceita mensagem neste projeto." + NAO_CRIAR_PENDENCIA;
     }
 
-    private MarketplaceAdapterErrorType tipoMarketplaceNaCadeia(Throwable erro) {
-        Throwable atual = erro;
-        while (atual != null) {
-            if (atual instanceof MarketplaceAdapterException marketplaceError) {
-                return marketplaceError.getType();
-            }
-            atual = atual.getCause();
-        }
-        return MarketplaceAdapterErrorType.FALHA_DESCONHECIDA;
+    /** Resposta perdida ou HTTP 5xx: o pedido pode ter sido processado, entao nada de repetir sozinho. */
+    private static boolean envioSemConfirmacao(Throwable erro) {
+        return !FalhaDeEnvio.nadaSaiu(erro)
+            && !MarketplaceSessionFailure.isSessaoWorkanaInvalida(erro)
+            && !MarketplaceSessionFailure.isSessao99FreelasInvalida(erro);
     }
 
     private List<AcaoPendente> buscarAcoesPerguntaPorStatus(
@@ -322,18 +307,7 @@ class AutoAtendimentoProjetoAbordagemInicial {
 
     private boolean existeAbordagemInicialAutomaticaComErroPermanente(PlataformaFreela plataforma, Long projetoId) {
         return buscarAcoesPerguntaPorStatus(plataforma, projetoId, StatusAcaoPendente.ERRO).stream()
-            .anyMatch(acao -> abordagemInicialAutomatica(acao) && !falhaRecuperavel(acao));
-    }
-
-    /**
-     * Falha de sessao/autenticacao (ex.: Cloudflare no Freelancer.com.br) e
-     * recuperavel: quando a sessao volta, o envio deve ser retentado. So
-     * falhas permanentes (recusa do marketplace, projeto fora do ar etc.)
-     * continuam travadas.
-     */
-    private boolean falhaRecuperavel(AcaoPendente acao) {
-        String obs = acao.getObservacaoUsuario();
-        return obs != null && (obs.contains("falha de sessao/autorizacao") || obs.equals(OBSERVACAO_LIMITE_LOCAL));
+            .anyMatch(acao -> abordagemInicialAutomatica(acao) && !AbordagemAdiada.recuperavel(acao));
     }
 
     private boolean abordagemInicialAutomatica(AcaoPendente acao) {
@@ -350,17 +324,6 @@ class AutoAtendimentoProjetoAbordagemInicial {
             atual = atual.getCause();
         }
         return raiz != null ? raiz : erro;
-    }
-
-    private String mensagemErro(Throwable erro) {
-        if (erro == null) {
-            return "erro sem detalhe";
-        }
-        String mensagem = erro.getMessage();
-        if (mensagem == null || mensagem.isBlank()) {
-            return erro.getClass().getSimpleName();
-        }
-        return mensagem;
     }
 
     private boolean consomeConexao(Projeto projeto) {

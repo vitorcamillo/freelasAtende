@@ -164,7 +164,7 @@ class StressContextoEnsinoTest {
         adicionarCliente(whatsapp, "Me chama no WhatsApp para fecharmos por fora.");
         when(scraperService.listarConversasInbox()).thenReturn(List.of(whatsapp.conversa()));
         autoAtendimentoService.sincronizarInbox(ModoSistema.ENSINAMENTO, 1);
-        assertEquals(0, acaoPendenteRepository.count());
+        assertEquals("", payload(pendente(whatsapp)).path("mensagem").asText(), "card chega ao operador sem o texto barrado");
         assertTrue(mensagemClienteRegistroRepository.countByStatus(StatusMensagemCliente.BLOQUEADA) > 0);
         rows.add(rowBloqueado("pedido de WhatsApp", whatsapp, "Guardiao bloqueou rascunho inseguro gerado pela IA."));
 
@@ -202,7 +202,7 @@ class StressContextoEnsinoTest {
         adicionarCliente(promessa, "Voce garante 100% que entrega hoje sem risco?");
         when(scraperService.listarConversasInbox()).thenReturn(List.of(promessa.conversa()));
         autoAtendimentoService.sincronizarInbox(ModoSistema.ENSINAMENTO, 1);
-        assertEquals(0, acaoPendenteRepository.count());
+        assertEquals("", payload(pendente(promessa)).path("mensagem").asText(), "card chega ao operador sem o texto barrado");
         assertTrue(mensagemClienteRegistroRepository.countByStatus(StatusMensagemCliente.BLOQUEADA) > 0);
         rows.add(rowBloqueado("promessa impossivel", promessa, "Rascunho com garantia absoluta foi bloqueado."));
 

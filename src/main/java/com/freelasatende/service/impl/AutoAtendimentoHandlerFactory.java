@@ -24,7 +24,7 @@ import lombok.RequiredArgsConstructor;
 class AutoAtendimentoHandlerFactory {
 
     interface ExecutarAcao {
-        void executar(AcaoPendente acao) throws Exception;
+        void executar(AcaoPendente acao, boolean aprovacaoHumana) throws Exception;
     }
 
     interface RegistrarInteracaoPlataforma {
@@ -128,7 +128,7 @@ class AutoAtendimentoHandlerFactory {
             new AutoAtendimentoFeedbackHandler.Hooks() {
                 @Override
                 public void executarAcao(AcaoPendente acao) throws Exception {
-                    callbacks.executarAcao().executar(acao);
+                    callbacks.executarAcao().executar(acao, true);
                 }
 
                 @Override
@@ -211,7 +211,7 @@ class AutoAtendimentoHandlerFactory {
                 @Override
                 public void executarAcao(AcaoPendente acao) throws JsonProcessingException {
                     try {
-                        callbacks.executarAcao().executar(acao);
+                        callbacks.executarAcao().executar(acao, false);
                     } catch (JsonProcessingException e) {
                         throw e;
                     } catch (Exception e) {
@@ -292,12 +292,17 @@ class AutoAtendimentoHandlerFactory {
                 @Override
                 public void executarAcao(AcaoPendente acao) throws JsonProcessingException {
                     try {
-                        callbacks.executarAcao().executar(acao);
+                        callbacks.executarAcao().executar(acao, false);
                     } catch (JsonProcessingException e) {
                         throw e;
                     } catch (Exception e) {
                         throw new IllegalStateException("Falha ao executar acao pendente", e);
                     }
+                }
+
+                @Override
+                public void descartarRascunhosPendentes(AcaoPendente acao) {
+                    callbacks.descartarRascunhos().aceitar(acao);
                 }
 
                 @Override
@@ -324,7 +329,7 @@ class AutoAtendimentoHandlerFactory {
         return raiz.getClass().getSimpleName() + ": " + mensagem;
     }
 
-    AutoAtendimentoActionExecutor actionExecutor() {
+    AutoAtendimentoActionExecutor actionExecutor(boolean aprovacaoHumana) {
         return new AutoAtendimentoActionExecutor(
             objectMapper,
             operationalSafetyPolicy,
@@ -341,7 +346,8 @@ class AutoAtendimentoHandlerFactory {
                 qualidadeRascunhoService,
                 telegramMessageFormatter,
                 realWriteEnabled,
-                realWriteSimulateEnabled
+                realWriteSimulateEnabled,
+                aprovacaoHumana
             ),
             realWriteEnabled,
             realWriteSimulateEnabled

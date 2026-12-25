@@ -21,8 +21,11 @@ final class FilasMarketplace {
     /** Projetos descobertos de uma plataforma, ainda nao processados. */
     record Fila(PlataformaFreela plataforma, Deque<Projeto> projetos) {
 
-        /** Ignora nulos e marca a plataforma nos projetos que vieram sem ela. */
-        static Fila de(PlataformaFreela plataforma, List<Projeto> descobertos) {
+        /**
+         * Ignora nulos e marca a plataforma nos projetos que vieram sem ela. Os adiados vao no fim:
+         * se a plataforma continuar com problema, a fila dela ja parou antes de chegar neles.
+         */
+        static Fila de(PlataformaFreela plataforma, List<Projeto> descobertos, List<Projeto> adiados) {
             Deque<Projeto> fila = new ArrayDeque<>();
             for (Projeto projeto : descobertos) {
                 if (projeto == null) {
@@ -33,6 +36,7 @@ final class FilasMarketplace {
                 }
                 fila.addLast(projeto);
             }
+            fila.addAll(adiados);
             return new Fila(plataforma, fila);
         }
     }

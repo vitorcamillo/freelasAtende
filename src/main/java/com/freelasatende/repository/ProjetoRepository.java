@@ -2,7 +2,9 @@ package com.freelasatende.repository;
 
 import com.freelasatende.model.entity.Projeto;
 import com.freelasatende.model.enums.PlataformaFreela;
+import com.freelasatende.model.enums.StatusAcaoPendente;
 import com.freelasatende.model.enums.StatusProjeto;
+import com.freelasatende.model.enums.TipoAcaoPendente;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -108,6 +111,28 @@ public interface ProjetoRepository extends JpaRepository<Projeto, Long> {
 
     @Query("select p from Projeto p where p.foiProcessado = false order by p.dataCriacao desc nulls last, p.id desc")
     List<Projeto> listarRecentesNaoProcessados(Pageable pageable);
+
+    /**
+     * Projetos nao concluidos cujo ultimo primeiro contato parou em uma falha passageira (ver
+     * AbordagemAdiada). O filtro e o mesmo de la: um projeto inelegivel ocuparia a vaga unica do ciclo.
+     */
+    @Query("select p from Projeto p where p.plataforma = :plataforma "
+        + "and (p.foiProcessado is null or p.foiProcessado = false) "
+        + "and exists (select a.id from AcaoPendente a where a.id = (select max(u.id) from AcaoPendente u "
+        + "where u.plataforma = p.plataforma and u.projetoId = p.id and u.tipo in :tipos) "
+        + "and a.status = com.freelasatende.model.enums.StatusAcaoPendente.ERRO and a.observacaoUsuario in :observacoes) "
+        + "and not exists (select v.id from AcaoPendente v where v.plataforma = p.plataforma and v.projetoId = p.id "
+        + "and v.tipo in :tipos and ((v.observacaoUsuario in :observacoes and v.dataCriacao < :desde) "
+        + "or v.status in (com.freelasatende.model.enums.StatusAcaoPendente.APROVADA, "
+        + "com.freelasatende.model.enums.StatusAcaoPendente.EXECUTADA))) "
+        + "order by p.dataProcessamento asc")
+    List<Projeto> findComPrimeiroContatoAdiado(
+        @Param("plataforma") PlataformaFreela plataforma,
+        @Param("tipos") Collection<TipoAcaoPendente> tipos,
+        @Param("observacoes") Collection<String> observacoes,
+        @Param("desde") LocalDateTime desde,
+        Pageable pageable
+    );
 
     List<Projeto> findByClienteId(Long clienteId);
 

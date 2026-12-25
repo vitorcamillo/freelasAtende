@@ -32,6 +32,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Slf4j
@@ -184,8 +185,8 @@ public class AutoAtendimentoServiceImpl implements AutoAtendimentoService {
         if (projeto == null || projeto.getId() == null) {
             return;
         }
-        if (historicoService.projetoJaProcessado(projeto.getPlataforma(), projeto.getId())
-                && !AdiamentoPorLimiteLocal.pendente(acaoPendenteRepository, projeto)) {
+        if (AbordagemAdiada.encerrada(acaoPendenteRepository, projeto,
+                historicoService.projetoJaProcessado(projeto.getPlataforma(), projeto.getId()))) {
             log.trace("Projeto {} já foi processado anteriormente, pulando.", projeto.getId());
             return;
         }
@@ -226,6 +227,11 @@ public class AutoAtendimentoServiceImpl implements AutoAtendimentoService {
         return "Projeto " + projetoId + " reavaliado e mantido ignorado: "
             + (atualizado.getMotivoRecusa() != null ? atualizado.getMotivoRecusa() : "fora do escopo atual")
             + ".";
+    }
+
+    @Override
+    public List<Projeto> abordagensAdiadas(PlataformaFreela plataforma) {
+        return AbordagemAdiada.proxima(projetoRepository, plataforma);
     }
 
     private Projeto reconstruirProjetoComErroTecnico(Long projetoId) {
@@ -402,12 +408,8 @@ public class AutoAtendimentoServiceImpl implements AutoAtendimentoService {
         return true;
     }
 
-    private AutoAtendimentoActionExecutor actionExecutor() {
-        return handlerFactory().actionExecutor();
-    }
-
-    private void executarAcao(AcaoPendente acao) throws JsonProcessingException {
-        actionExecutor().executar(acao);
+    private void executarAcao(AcaoPendente acao, boolean aprovacaoHumana) throws JsonProcessingException {
+        handlerFactory().actionExecutor(aprovacaoHumana).executar(acao);
     }
 
     private void registrarInteracao(Projeto projeto, TipoInteracao tipo, String conteudo, ModoSistema modo) {
