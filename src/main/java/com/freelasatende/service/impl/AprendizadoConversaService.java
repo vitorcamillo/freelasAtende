@@ -53,16 +53,19 @@ public class AprendizadoConversaService {
         boolean respondeu = visiveis.stream().anyMatch(m -> Boolean.FALSE.equals(m.getEnviadaPorMim()));
         // Texto igual a um rascunho do bot nunca e palavra do dono. Envio sem confirmacao termina em ERRO com o
         // rascunho PENDENTE ou DESCARTADA, e mesmo assim a mensagem pode estar na conversa.
-        var previews = registros.buscarPreviews(plataforma, conversa.getIdConversa(), projeto,
-            List.of(StatusMensagemCliente.ENVIADA, StatusMensagemCliente.SIMULADA,
-                StatusMensagemCliente.PENDENTE, StatusMensagemCliente.DESCARTADA))
+        var enviadas = registros.buscarPreviews(plataforma, conversa.getIdConversa(), projeto,
+            List.of(StatusMensagemCliente.ENVIADA))
             .stream().map(AnonimizadorTexto::chave).filter(s -> !s.isEmpty()).toList();
+        var rascunhos = registros.buscarPreviews(plataforma, conversa.getIdConversa(), projeto,
+            List.of(StatusMensagemCliente.SIMULADA,
+                StatusMensagemCliente.PENDENTE, StatusMensagemCliente.DESCARTADA))
+            .stream().map(AnonimizadorTexto::chave).filter(s -> !s.isEmpty()).collect(java.util.stream.Collectors.toSet());
         String prefixo = "plataforma:" + plataforma.key() + "|conversa:" + conversa.getIdConversa() + "|mensagem:";
         Set<String> existentes = Set.of();
         var inicioRegistros = registros.buscarInicioDosRegistros(plataforma);
         // Conversa aberta por um envio registrado: tudo o que o bot disse nela tambem tem registro.
         String abertura = AnonimizadorTexto.chave(visiveis.get(0).getTexto());
-        boolean abertaPeloBot = Boolean.TRUE.equals(visiveis.get(0).getEnviadaPorMim()) && previews.stream().anyMatch(p -> coincide(p, abertura));
+        boolean abertaPeloBot = Boolean.TRUE.equals(visiveis.get(0).getEnviadaPorMim()) && enviadas.stream().anyMatch(p -> coincide(p, abertura));
         for (int i = 0; i < visiveis.size(); i++) {
             if (i % LOTE == 0) {
                 var lote = visiveis.subList(i, Math.min(i + LOTE, visiveis.size()));
@@ -77,7 +80,7 @@ public class AprendizadoConversaService {
             // Sem registro de envio daquela epoca nao da para saber se foi o bot ou o dono.
             if (!abordagem && !abertaPeloBot && !depoisDe(inicioRegistros, m.getDataCriacaoMillis())) continue;
             String chave = AnonimizadorTexto.chave(m.getTexto());
-            if (!abordagem && previews.stream().anyMatch(p -> coincide(p, chave))) continue;
+            if (!abordagem && (rascunhos.contains(chave) || enviadas.stream().anyMatch(p -> coincide(p, chave)))) continue;
             String texto = AnonimizadorTexto.mascarar(m.getTexto(), conversa.getNomeCliente());
             if (!AnonimizadorTexto.ensinavel(texto)) continue;
             var data = !dataReal(m.getDataCriacaoMillis()) ? LocalDateTime.now()

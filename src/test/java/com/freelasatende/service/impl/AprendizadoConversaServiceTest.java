@@ -3,6 +3,7 @@ package com.freelasatende.service.impl;
 import com.freelasatende.model.dto.ConversaResumo;
 import com.freelasatende.model.dto.MensagemConversa;
 import com.freelasatende.model.entity.Aprendizado;
+import com.freelasatende.model.enums.StatusMensagemCliente;
 import com.freelasatende.repository.AcaoPendenteRepository;
 import com.freelasatende.repository.AprendizadoRepository;
 import com.freelasatende.repository.MensagemClienteRegistroRepository;
@@ -52,13 +53,46 @@ class AprendizadoConversaServiceTest {
     @Test
     void envioSemConfirmacaoNaoViraPalavraDoDono() {
         // Incerto encerra a acao em ERRO e descarta o rascunho, mas a mensagem pode ter chegado ao cliente.
-        for (var status : com.freelasatende.model.enums.StatusMensagemCliente.values()) {
+        for (var status : StatusMensagemCliente.values()) {
             clearInvocations(repo);
-            doAnswer(i -> i.<java.util.Collection<?>>getArgument(3).contains(status) ? List.of(minha.getTexto()) : List.of())
-                .when(registros).buscarPreviews(any(), any(), any(), any());
+            registrarPreview(status, minha.getTexto());
             service.aprender(conversa, List.of(minha));
             verify(repo, times("BLOQUEADA".equals(status.name()) ? 1 : 0)).save(any());
         }
+    }
+
+    private void registrarPreview(StatusMensagemCliente status, String texto) {
+        doAnswer(i -> i.<java.util.Collection<?>>getArgument(3).contains(status) ? List.of(texto) : List.of())
+            .when(registros).buscarPreviews(any(), any(), any(), any());
+    }
+
+    @Test
+    void rascunhoSoExcluiTextoIgualAposNormalizacao() {
+        String base = "Consigo revisar o cadastro e a integracao de estoque. ".repeat(4);
+        for (var status : List.of(StatusMensagemCliente.SIMULADA, StatusMensagemCliente.PENDENTE, StatusMensagemCliente.DESCARTADA)) {
+            clearInvocations(repo);
+            registrarPreview(status, base + "Hoje");
+            minha.setTexto(base + "hoje!");
+            service.aprender(conversa, List.of(minha));
+            verify(repo, never()).save(any());
+            minha.setTexto("Boa tarde! " + base + "Hoje");
+            service.aprender(conversa, List.of(minha));
+            minha.setTexto(base + "Amanha");
+            service.aprender(conversa, List.of(minha));
+            verify(repo, times(2)).save(any());
+        }
+    }
+
+    @Test
+    void rascunhoNaoConfirmaAberturaParaMensagensSemDataOuAnterioresAosRegistros() {
+        when(registros.buscarInicioDosRegistros(any())).thenReturn(LocalDateTime.of(2090, 1, 1, 0, 0));
+        var abertura = MensagemConversa.builder().id(2L).enviadaPorMim(true).texto("Qual sistema voce usa hoje na loja?").build();
+        var semData = MensagemConversa.builder().id(3L).enviadaPorMim(true).texto("Consigo migrar essa planilha rapidinho").build();
+        for (var status : List.of(StatusMensagemCliente.SIMULADA, StatusMensagemCliente.PENDENTE, StatusMensagemCliente.DESCARTADA)) {
+            registrarPreview(status, abertura.getTexto());
+            service.aprender(conversa, List.of(abertura, semData, minha));
+        }
+        verify(repo, never()).save(any());
     }
 
     @Test
