@@ -257,15 +257,6 @@ public interface AcaoPendenteRepository extends JpaRepository<AcaoPendente, Long
         StatusAcaoPendente status
     );
 
-    /** Projetos com lance (tem prazo no payload) ja enviado; propostas antigas e envios simulados nao contam. */
-    @Query("select count(distinct a.projetoId) from AcaoPendente a where a.plataforma = :plataforma "
-        + "and a.tipo = com.freelasatende.model.enums.TipoAcaoPendente.ENVIAR_PROPOSTA "
-        + "and a.status = com.freelasatende.model.enums.StatusAcaoPendente.EXECUTADA "
-        + "and a.payloadJson like '%\"prazoDias\":%' and a.payloadJson not like '%\"prazoDias\":null%' "
-        + "and exists (select i.id from Interacao i where i.plataforma = a.plataforma and i.projetoId = a.projetoId "
-        + "and i.tipo = com.freelasatende.model.enums.TipoInteracao.PROPOSTA_ENVIADA)")
-    long contarLancesExecutados(@Param("plataforma") PlataformaFreela plataforma);
-
     @Query("select a from AcaoPendente a where a.plataforma = :plataforma and a.lanceRevisadoEm is null "
         + "and a.tipo = com.freelasatende.model.enums.TipoAcaoPendente.ENVIAR_PROPOSTA "
         + "and a.status = com.freelasatende.model.enums.StatusAcaoPendente.EXECUTADA "

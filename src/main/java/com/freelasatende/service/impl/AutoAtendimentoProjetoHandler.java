@@ -121,19 +121,16 @@ class AutoAtendimentoProjetoHandler {
             return;
         }
 
-        // Decisao do dono: passadas as aprovacoes iniciais, o lance sai sozinho em qualquer modo.
-        if (!proposta.isExigeAprovacao()
-            && operationalSafetyPolicy.clientWritePathEnabled(realWriteEnabled, realWriteSimulateEnabled)) {
+        // Decisao do dono: o lance sai sozinho em qualquer modo, sem pergunta no Telegram.
+        if (operationalSafetyPolicy.clientWritePathEnabled(realWriteEnabled, realWriteSimulateEnabled)) {
             if (!GravacaoAcaoPendente.transicao(
                 acaoPendenteRepository, acao, StatusAcaoPendente.PENDENTE, StatusAcaoPendente.APROVADA)) {
                 log.info("Proposta do projeto {} ja decidida por outra execucao; envio automatico cancelado", projeto.getId());
                 return;
             }
             if (lance && realWriteEnabled && (lance99 == null || !lance99.temReservaParaEnvio())) {
-                if (GravacaoAcaoPendente.transicao(acaoPendenteRepository, acao,
-                    StatusAcaoPendente.APROVADA, StatusAcaoPendente.PENDENTE)) {
-                    aguardarAprovacao(projeto, acao, modo, true, false);
-                }
+                registrarFalhaProposta(projeto, acao, modo,
+                    new LimiteDiarioLocalException("Reserva de conexoes do lance atingida"));
                 return;
             }
             try {

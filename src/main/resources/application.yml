@@ -178,7 +178,6 @@ logging:
 
 lance99:
   enabled: ${LANCE99_ENABLED:true}
-  aprovacoes-iniciais: ${LANCE99_APROVACOES_INICIAIS:20}
   reserva-conexoes: ${LANCE99_RESERVA_CONEXOES:50}
   revisao-horas: ${LANCE99_REVISAO_HORAS:24}
   verificacao-ms: ${LANCE99_VERIFICACAO_MS:1800000}

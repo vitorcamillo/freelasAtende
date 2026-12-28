@@ -4,6 +4,9 @@ import com.freelasatende.model.entity.Projeto;
 import com.freelasatende.model.enums.TipoServico;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -33,34 +36,39 @@ final class ClassificadorTipoServico {
         return classificarTexto(p.getTitulo());
     }
 
+    /** Tipo para o preco: com mais de um citado vale o de maior piso; sem nenhum, SITE. */
+    static TipoServico referencia(Projeto p) {
+        return classificar(p).orElseGet(() -> citados(normalizar(p == null ? null : p.getTitulo())).stream()
+            .max(Comparator.comparing(TipoServico::piso)).orElse(TipoServico.SITE));
+    }
+
+    private static List<TipoServico> citados(String normalizado) {
+        List<TipoServico> tipos = new ArrayList<>();
+        if (APLICATIVO.matcher(normalizado).find()) tipos.add(TipoServico.APLICATIVO);
+        if (AUTOMACAO.matcher(normalizado).find()) tipos.add(TipoServico.AUTOMACAO);
+        if (SISTEMA.matcher(normalizado).find()) tipos.add(TipoServico.SISTEMA);
+        if (SITE.matcher(normalizado).find()) tipos.add(TipoServico.SITE);
+        return tipos;
+    }
+
+    private static String normalizar(String texto) {
+        return texto == null ? "" : Normalizer.normalize(texto, Normalizer.Form.NFD)
+            .replaceAll("\\p{M}+", "")
+            .toLowerCase(Locale.ROOT)
+            .replaceAll("(?U)\\s+", " ");
+    }
+
     private static Pattern palavras(String alternativas) {
         return Pattern.compile("\\b(?:" + alternativas + ")\\b", Pattern.UNICODE_CHARACTER_CLASS);
     }
 
     private static Optional<TipoServico> classificarTexto(String texto) {
-        if (texto == null || texto.isBlank()) return Optional.empty();
-        String normalizado = Normalizer.normalize(texto, Normalizer.Form.NFD)
-            .replaceAll("\\p{M}+", "")
-            .toLowerCase(Locale.ROOT)
-            .replaceAll("(?U)\\s+", " ");
+        String normalizado = normalizar(texto);
         if (AJUSTE.matcher(normalizado).find()) {
-            // "Criar app para rastrear bugs" nao e ajuste: na duvida, o operador decide o preco.
+            // "Criar app para rastrear bugs" nao e ajuste: na duvida, o tipo fica indefinido.
             return CRIACAO.matcher(normalizado).find() ? Optional.empty() : Optional.of(TipoServico.AJUSTE);
         }
-        TipoServico tipo = null;
-        if (APLICATIVO.matcher(normalizado).find()) tipo = TipoServico.APLICATIVO;
-        if (AUTOMACAO.matcher(normalizado).find()) {
-            if (tipo != null) return Optional.empty();
-            tipo = TipoServico.AUTOMACAO;
-        }
-        if (SISTEMA.matcher(normalizado).find()) {
-            if (tipo != null) return Optional.empty();
-            tipo = TipoServico.SISTEMA;
-        }
-        if (SITE.matcher(normalizado).find()) {
-            if (tipo != null) return Optional.empty();
-            tipo = TipoServico.SITE;
-        }
-        return Optional.ofNullable(tipo);
+        List<TipoServico> tipos = citados(normalizado);
+        return tipos.size() == 1 ? Optional.of(tipos.get(0)) : Optional.empty();
     }
 }

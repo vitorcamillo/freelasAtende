@@ -9,12 +9,15 @@ import com.freelasatende.model.enums.TipoServico;
 import com.freelasatende.model.enums.TipoInteracao;
 import com.freelasatende.repository.AcaoPendenteRepository;
 import com.freelasatende.repository.InteracaoRepository;
+import com.freelasatende.service.interfaceServico.TelegramService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Locale;
 
@@ -26,17 +29,19 @@ import static com.freelasatende.model.enums.PlataformaFreela.FREELAS_99;
 public class Lance99Service {
     static final String JA_EXISTE = "Ja existe lance neste projeto";
     static final String PADRAO_SUSPEITO = "padrao suspeito";
+    private static final Duration PAUSA = Duration.ofMinutes(10);
     private final TabelaPrecoLanceService tabela;
     private final AcaoPendenteRepository acoes;
     private final MarketplaceAdapterRegistry registry;
     private final InteracaoRepository interacoes;
+    private final ObjectProvider<TelegramService> telegram;
 
     @Value("${lance99.enabled:false}")
     private boolean enabled;
-    @Value("${lance99.aprovacoes-iniciais:20}")
-    private int aprovacoesIniciais = 20;
     @Value("${lance99.reserva-conexoes:50}")
     private int reservaConexoes = 50;
+    private volatile LocalDateTime pausadoAte;
+    private volatile LocalDateTime ultimoAviso;
 
     public boolean ativo(PlataformaFreela plataforma) {
         return enabled && plataforma == FREELAS_99;
@@ -55,7 +60,7 @@ public class Lance99Service {
                 log.warn("Falha ao registrar media do projeto {}: {}", projeto.getId(), e.getClass().getSimpleName());
             }
         }
-        TipoServico referencia = tipo == null ? TipoServico.SITE : tipo;
+        TipoServico referencia = ClassificadorTipoServico.referencia(projeto);
         var lance = CalculadoraLance.calcular(referencia, pagina.media(), pagina.duracaoMediaDias(),
             tabela.precoAtual(referencia), new BigDecimal("50"));
         String origem = lance.origem().startsWith("media")
@@ -64,7 +69,7 @@ public class Lance99Service {
             : lance.origem().replace("tabela", "tabela para " + referencia + " (projeto ainda sem media)");
         return Proposta.builder().projetoId(projeto.getId()).valorProposto(lance.valor())
             .mediaMercado(lance.media()).prazoDias(lance.prazoDias()).tipoServico(tipo)
-            .origemValor(origem).exigeAprovacao(exigeAprovacao(tipo)).build();
+            .origemValor(origem).build();
     }
 
     // A transicao para APROVADA ja foi confirmada no banco. Contar antes do GET
@@ -74,32 +79,71 @@ public class Lance99Service {
             long emEnvio = acoes.countByPlataformaAndTipoAndStatus(FREELAS_99,
                 TipoAcaoPendente.ENVIAR_PROPOSTA, StatusAcaoPendente.APROVADA);
             var estoque = registry.para(FREELAS_99).obterConexoesDisponiveis();
-            return emEnvio > 0 && estoque != null && estoque.getTotal() != null
-                && estoque.getTotal() - emEnvio >= reservaConexoes;
-        } catch (RuntimeException e) {
-            log.warn("Falha ao revalidar reserva do lance: {}", e.getClass().getSimpleName());
-            return false;
-        }
-    }
-
-    public boolean exigeAprovacao(TipoServico tipo) {
-        try {
-            if (tipo == null || acoes.contarLancesExecutados(FREELAS_99) < aprovacoesIniciais) {
+            if (emEnvio > 0 && estoque != null && estoque.getTotal() != null
+                && estoque.getTotal() - emEnvio >= reservaConexoes) {
                 return true;
             }
+        } catch (RuntimeException e) {
+            log.warn("Falha ao revalidar reserva do lance: {}", e.getClass().getSimpleName());
+        }
+        pausadoAte = LocalDateTime.now().plus(PAUSA);
+        return false;
+    }
+
+    /** Pausa de protecao da conta: nada e enviado nem perguntado; os projetos esperam a proxima checagem. */
+    boolean pausado(PlataformaFreela plataforma) {
+        if (!ativo(plataforma)) {
+            return false;
+        }
+        LocalDateTime agora = LocalDateTime.now();
+        if (pausadoAte != null && agora.isBefore(pausadoAte)) {
+            return true;
+        }
+        boolean pausar = deveParar();
+        pausadoAte = pausar ? agora.plus(PAUSA) : null;
+        return pausar;
+    }
+
+    private boolean deveParar() {
+        try {
             var estoque = registry.para(FREELAS_99).obterConexoesDisponiveis();
-            if (estoque == null || estoque.getTotal() == null || estoque.getTotal() <= reservaConexoes) {
+            if (estoque == null || estoque.getTotal() == null) {
+                log.warn("Lances pausados: estoque de conexoes nao lido");
+                return true;
+            }
+            if (estoque.getTotal() <= reservaConexoes) {
+                avisar("restam " + estoque.getTotal() + " conexoes, na reserva de " + reservaConexoes);
                 return true;
             }
             LocalDateTime ontem = LocalDateTime.now().minusHours(24);
-            return acoes.existsByPlataformaAndTipoAndStatusAndDataAtualizacaoAfterAndObservacaoUsuarioContainingIgnoreCase(
+            boolean suspeito = acoes.existsByPlataformaAndTipoAndStatusAndDataAtualizacaoAfterAndObservacaoUsuarioContainingIgnoreCase(
                 FREELAS_99, TipoAcaoPendente.ENVIAR_PROPOSTA, StatusAcaoPendente.ERRO,
                 ontem, PADRAO_SUSPEITO)
                 || interacoes.existsByPlataformaAndTipoAndDataAfterAndConteudoContaining(
                     FREELAS_99, TipoInteracao.ERRO_SISTEMA, ontem, PADRAO_SUSPEITO);
+            if (suspeito) {
+                avisar("o site pediu confirmacao de padrao suspeito nas ultimas 24h");
+            }
+            return suspeito;
         } catch (RuntimeException e) {
-            log.warn("Consulta de aprovacao do lance falhou: {}", e.getClass().getSimpleName());
+            log.warn("Lances pausados: consulta das travas falhou: {}", e.getClass().getSimpleName());
             return true;
+        }
+    }
+
+    /** So informa, no maximo uma vez por dia: nao ha nada para responder. */
+    private void avisar(String motivo) {
+        log.warn("Lances pausados: {}", motivo);
+        LocalDateTime agora = LocalDateTime.now();
+        if (ultimoAviso != null && ultimoAviso.isAfter(agora.minusHours(24))) {
+            return;
+        }
+        ultimoAviso = agora;
+        try {
+            telegram.ifAvailable(t -> t.enviarNotificacao("Lances do 99Freelas pausados: " + motivo
+                + ". Voltam sozinhos quando normalizar; nao precisa responder."));
+        } catch (RuntimeException e) {
+            log.warn("Falha ao avisar pausa dos lances no Telegram");
         }
     }
 }

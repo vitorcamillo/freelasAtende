@@ -44,24 +44,24 @@ class AutoAtendimentoProjetoHandlerTest {
     private final AutoAtendimentoProjetoHandler.Hooks hooks = mock(AutoAtendimentoProjetoHandler.Hooks.class);
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"REGULAR,true,true,true", "REGULAR,false,true,false",
-        "ENSINAMENTO,false,true,false", "ENSINAMENTO,true,true,true", "REGULAR,false,false,true"})
-    void aprovaLance99(ModoSistema modo, boolean exige, boolean reserva, boolean aprovar) throws Exception {
+    @org.junit.jupiter.params.provider.CsvSource({"REGULAR,true", "ENSINAMENTO,true", "REGULAR,false", "ENSINAMENTO,false"})
+    void lance99SaiSemPergunta(ModoSistema modo, boolean reserva) throws Exception {
         when(lance99.temReservaParaEnvio()).thenReturn(reserva);
         var plataforma = PlataformaFreela.FREELAS_99;
         var projeto = projeto(plataforma, 90L, "Site");
         var proposta = Proposta.builder().valorProposto(new BigDecimal("900")).mensagem("Entrega do site")
-            .prazoDias(7).exigeAprovacao(exige).origemValor("tabela SITE").build();
+            .prazoDias(7).origemValor("tabela SITE").build();
         var acao = AcaoPendente.builder().plataforma(plataforma).projetoId(projeto.getId())
             .tipo(TipoAcaoPendente.ENVIAR_PROPOSTA).status(StatusAcaoPendente.PENDENTE).build();
         when(hooks.criarOuRecuperarAcaoProjeto(eq(projeto), eq(TipoAcaoPendente.ENVIAR_PROPOSTA),
             argThat(r -> r.contains("tabela SITE | Prazo: 7 dias")), any(), any(), any())).thenReturn(acao);
         handler(plataforma, true, false).tratarProposta(projeto, proposta, modo);
         verify(hooks, never()).temMargemParaGastarConexao(any());
-        verify(hooks, org.mockito.Mockito.times(aprovar ? 1 : 0)).notificarAcaoPendente(acao);
-        verify(hooks, org.mockito.Mockito.times(aprovar ? 0 : 1)).executarAcao(acao);
-        assertEquals(aprovar ? StatusAcaoPendente.PENDENTE : StatusAcaoPendente.EXECUTADA, acao.getStatus());
-        assertEquals(Boolean.TRUE, projeto.getFoiProcessado());
+        verify(hooks, never()).notificarAcaoPendente(any());
+        verify(hooks, org.mockito.Mockito.times(reserva ? 1 : 0)).executarAcao(reserva ? eq(acao) : any());
+        assertEquals(reserva ? StatusAcaoPendente.EXECUTADA : StatusAcaoPendente.ERRO, acao.getStatus());
+        if (!reserva) assertEquals(AbordagemAdiada.LIMITE_LOCAL, acao.getObservacaoUsuario());
+        assertEquals(reserva, projeto.getFoiProcessado());
         verify(projetoRepository).save(projeto);
     }
 

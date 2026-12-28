@@ -47,6 +47,7 @@ class AutoAtendimentoProjetoProcessor {
 
     interface Hooks {
         default boolean usarLance(PlataformaFreela plataforma) { return false; }
+        default boolean lancePausado(PlataformaFreela plataforma) { return false; }
         Projeto enriquecerProjeto(Projeto projeto);
         void criarAbordagemInicialProjeto(Projeto projeto, ModoSistema modo) throws Exception;
         void criarPropostaProjeto(Projeto projeto, ModoSistema modo) throws Exception;
@@ -297,7 +298,7 @@ class AutoAtendimentoProjetoProcessor {
         }
         PlataformaFreela plataforma = PlataformaProjetoHelper.plataformaOuPadrao(projeto);
         // Circuito remoto por plataforma (ex.: Workana nao passa pelo gate local de conexoes).
-        if (gerenciadorConexoes.limiteRemotoAtivo(plataforma)) {
+        if (gerenciadorConexoes.limiteRemotoAtivo(plataforma) || hooks.lancePausado(plataforma)) {
             return true;
         }
         MarketplaceAdapter adapter = marketplaceAdapterRegistry.para(plataforma);

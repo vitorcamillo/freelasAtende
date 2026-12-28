@@ -47,16 +47,14 @@ class LanceRepositoriosTest {
     }
 
     @Test
-    void contaERevisaSoLancesEnviadosNo99UmaUnicaVez() throws Exception {
+    void revisaSoLancesEnviadosNo99UmaUnicaVez() throws Exception {
         var lance = acao(1, FREELAS_99, StatusAcaoPendente.EXECUTADA, 7, 30);
         acao(2, FREELAS_99, StatusAcaoPendente.EXECUTADA, null, 30);
         acao(3, FREELAS_99, StatusAcaoPendente.PENDENTE, 7, 30);
         acao(4, WORKANA, StatusAcaoPendente.EXECUTADA, 7, 30);
         acao(5, FREELAS_99, StatusAcaoPendente.EXECUTADA, 7, 2);
-        assertEquals(0, acoes.contarLancesExecutados(FREELAS_99), "envio simulado nao conta");
         interacao(TipoInteracao.PROPOSTA_ENVIADA);
         interacao(TipoInteracao.PROPOSTA_ENVIADA);
-        assertEquals(1, acoes.contarLancesExecutados(FREELAS_99));
         assertEquals(List.of(lance.getId()), paraRevisar());
         assertEquals(1, acoes.reivindicarRevisaoDoLance(lance.getId(), agora));
         assertEquals(0, acoes.reivindicarRevisaoDoLance(lance.getId(), agora));

@@ -49,4 +49,20 @@ class ClassificadorTipoServicoTest {
 
         assertEquals(Optional.ofNullable(esperado), ClassificadorTipoServico.classificar(projeto));
     }
+
+    @ParameterizedTest
+    @CsvSource({
+        "React Native com API,APLICATIVO",
+        "Site com CRM,SISTEMA",
+        "Automatização de contatos recebidos pelo site,AUTOMACAO",
+        "Botão rápido,SITE",
+        "'',SITE",
+        "Criar aplicativo para rastrear bugs,APLICATIVO",
+        "Corrigir bug em aplicativo,AJUSTE",
+        ",SITE"
+    })
+    void referencia(String titulo, TipoServico esperado) {
+        Projeto projeto = titulo == null ? null : Projeto.builder().titulo(titulo).build();
+        assertEquals(esperado, ClassificadorTipoServico.referencia(projeto));
+    }
 }

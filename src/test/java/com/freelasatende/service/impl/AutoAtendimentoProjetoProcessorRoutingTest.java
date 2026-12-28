@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class AutoAtendimentoProjetoProcessorRoutingTest {
@@ -140,22 +141,55 @@ class AutoAtendimentoProjetoProcessorRoutingTest {
         verify(hooks, never()).criarAbordagemInicialProjeto(any(), any());
     }
 
+    @Test
+    void lancePausadoInterrompeAntesDaAvaliacao() throws Exception {
+        var plataforma = PlataformaFreela.FREELAS_99;
+        var adapter = mock(MarketplaceAdapter.class);
+        when(adapter.plataforma()).thenReturn(plataforma);
+        when(adapter.capabilities()).thenReturn(MarketplaceCapabilities.completa());
+        var avaliador = mock(AvaliadorIaService.class);
+        var hooks = mock(AutoAtendimentoProjetoProcessor.Hooks.class);
+        when(hooks.lancePausado(plataforma)).thenReturn(true);
+        var projeto = Projeto.builder().id(plataforma.idInterno(20L)).idExterno(20L)
+            .plataforma(plataforma).titulo("Site").foiProcessado(false).build();
+        when(hooks.enriquecerProjeto(projeto)).thenReturn(projeto);
+
+        processor(adapter, avaliador, hooks, true).processarProjetoInterno(projeto, ModoSistema.REGULAR, false);
+
+        verify(hooks).lancePausado(plataforma);
+        verifyNoInteractions(avaliador);
+        verify(hooks, never()).criarPropostaProjeto(any(), any());
+        verify(hooks, never()).criarAbordagemInicialProjeto(any(), any());
+        verify(hooks, never()).registrarInteracao(any(), any(), any(), any());
+    }
+
     private AutoAtendimentoProjetoProcessor processor(
         MarketplaceAdapter adapter,
         AvaliadorIaService avaliador,
         AutoAtendimentoProjetoProcessor.Hooks hooks
     ) {
+        return processor(adapter, avaliador, hooks, false);
+    }
+
+    private AutoAtendimentoProjetoProcessor processor(
+        MarketplaceAdapter adapter,
+        AvaliadorIaService avaliador,
+        AutoAtendimentoProjetoProcessor.Hooks hooks,
+        boolean realWriteEnabled
+    ) {
+        var conexoes = mock(GerenciadorConexoesService.class);
+        when(conexoes.temConexoesDisponiveis()).thenReturn(true);
         return new AutoAtendimentoProjetoProcessor(
             avaliador,
             new MarketplaceAdapterRegistry(List.of(adapter), adapter.plataforma().key()),
             mock(ProjetoRepository.class),
             mock(InteracaoRepository.class),
             mock(AcaoPendenteRepository.class),
-            mock(GerenciadorConexoesService.class),
+            conexoes,
             new OperationalSafetyPolicy(),
             mock(SystemHealthTracker.class),
             hooks,
-            false,
+            realWriteEnabled,
             false
         );
     }

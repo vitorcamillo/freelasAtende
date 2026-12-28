@@ -55,9 +55,6 @@ public class Proposta {
     private BigDecimal ofertaOriginal;
 
     @Transient
-    private boolean exigeAprovacao;
-
-    @Transient
     private TipoServico tipoServico;
 
     @Transient

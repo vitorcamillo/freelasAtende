@@ -141,6 +141,9 @@ public class AutoAtendimentoServiceImpl implements AutoAtendimentoService {
                 public boolean usarLance(PlataformaFreela plataforma) { return lance99 != null && lance99.ativo(plataforma); }
 
                 @Override
+                public boolean lancePausado(PlataformaFreela plataforma) { return lance99 != null && lance99.pausado(plataforma); }
+
+                @Override
                 public Projeto enriquecerProjeto(Projeto projeto) { return AutoAtendimentoServiceImpl.this.enriquecerProjeto(projeto); }
 
                 @Override
