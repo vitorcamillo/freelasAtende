@@ -4,7 +4,6 @@ import com.freelasatende.model.dto.ConexoesDisponiveis;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jsoup.Jsoup;
-import org.jsoup.nodes.Element;
 
 import java.net.URLDecoder;
 import java.net.URLEncoder;
@@ -29,6 +28,12 @@ public final class FreelasApiUtils {
 
     private static final Pattern TOTAL_PATTERN =
         Pattern.compile("(\\d+)\\s+conex(?:oes|ões)?\\s+(?:disponiveis|disponíveis)");
+
+    // O historico comeca pelo movimento mais novo: vai da primeira data ate a segunda (ou o fim do texto).
+    private static final Pattern MOVIMENTO_MAIS_NOVO_PATTERN = Pattern.compile(
+        "total no estoque\\s+(\\d{2}/\\d{2}/\\d{4}.*?)(?=\\s\\d{2}/\\d{2}/\\d{4}\\s|$)");
+    private static final Pattern SALDO_DO_MOVIMENTO_PATTERN =
+        Pattern.compile("\\d+\\s+conex(?:ao|oes)\\s+[a-z]+\\s+(\\d{1,9})(?!\\S)");
 
     private FreelasApiUtils() {
     }
@@ -89,18 +94,16 @@ public final class FreelasApiUtils {
             return ConexoesDisponiveis.builder().build();
         }
 
-        var document = Jsoup.parse(html);
-        String text = document.text();
+        String text = Jsoup.parse(html).text();
         String normalized = Normalizer.normalize(text, Normalizer.Form.NFD)
             .replaceAll("\\p{M}", "")
             .toLowerCase();
 
         Integer renovaveis = extractInt(RENOVAVEIS_PATTERN, normalized);
         Integer naoExpiraveis = extractInt(NAO_EXPIRAVEIS_PATTERN, normalized);
-        var header = document.selectFirst("table tr > th:last-child:matches((?i)^Total no Estoque$)");
         Integer total;
-        if (header != null) {
-            total = extractLatestBalance(header);
+        if (normalized.contains("total no estoque")) {
+            total = extractLatestBalance(normalized);
         } else {
             total = extractInt(TOTAL_PATTERN, normalized);
             if (total == null && (renovaveis != null || naoExpiraveis != null)) {
@@ -115,18 +118,10 @@ public final class FreelasApiUtils {
             .build();
     }
 
-    private static Integer extractLatestBalance(Element header) {
-        // O histórico começa pelo saldo atual. Nunca procurar outro saldo nas linhas antigas.
-        Element row = header.closest("table").selectFirst("tr:has(> td)");
-        if (row == null || row.childrenSize() != header.parent().childrenSize()) {
-            return null;
-        }
-        String saldo = row.lastElementChild().text();
-        try {
-            return saldo.matches("[0-9]+") ? Integer.valueOf(saldo) : null;
-        } catch (NumberFormatException ignored) {
-            return null;
-        }
+    /** So le o movimento mais novo; se ele vier ilegivel, nunca recorre ao saldo de linhas antigas. */
+    private static Integer extractLatestBalance(String normalized) {
+        Matcher movimento = MOVIMENTO_MAIS_NOVO_PATTERN.matcher(normalized);
+        return movimento.find() ? extractInt(SALDO_DO_MOVIMENTO_PATTERN, movimento.group(1)) : null;
     }
 
     private static Integer extractInt(Pattern pattern, String input) {

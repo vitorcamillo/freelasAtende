@@ -107,6 +107,22 @@ class FreelasApiUtilsTest {
     }
 
     @Test
+    void saldoVemDoTextoRealDaPaginaSemDependerDeTabela() {
+        String pagina = """
+            <div>Quantidade de registros: 1794 Total de conexões adicionadas: 939 Total de conexões usadas: 976
+            Balanço geral de conexões: 37 conexões usadas</div>
+            <div>Data Origem Conexões Total no Estoque</div>
+            <div>28/12/2026 03:56:15 Reembolso de Projeto Projeto: #716245 1 conexão adicionada 499</div>
+            <div>26/12/2026 22:30:05 Reembolso de Projeto Projeto: #807325 1 conexão adicionada 498</div>
+            <div>01/12/2026 10:00:00 Bônus 10 conexões adicionadas 480</div>
+            """;
+        assertEquals(499, FreelasApiUtils.extractConnectionStock(pagina).getTotal());
+        assertNull(FreelasApiUtils.extractConnectionStock(
+            pagina.replace("adicionada 499", "adicionada")).getTotal());
+        assertNull(FreelasApiUtils.extractConnectionStock("<div>Total no Estoque</div>").getTotal());
+    }
+
+    @Test
     void saldoAceitaMovimentoDeUso() {
         String linha = "<tr><td>28/12/2026 03:56:15</td><td>Projeto: #1</td><td>2 conexões usadas</td><td>48</td></tr>";
         assertEquals(48, FreelasApiUtils.extractConnectionStock(HISTORICO.formatted(linha)).getTotal());
