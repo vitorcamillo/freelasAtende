@@ -36,8 +36,13 @@ final class Freelas99LancePayload {
         }
         if (!nova && (pagina.ofertaAtual() == null || proposta.getOfertaOriginal() == null
             || pagina.ofertaAtual().compareTo(proposta.getOfertaOriginal()) != 0)) {
-            throw new MarketplaceAdapterException(FREELAS_99, OPERACAO_INDISPONIVEL,
-                "Oferta original alterada ou indisponivel");
+            throw new OfertaOriginalAlteradaException();
+        }
+    }
+
+    static final class OfertaOriginalAlteradaException extends MarketplaceAdapterException {
+        OfertaOriginalAlteradaException() {
+            super(FREELAS_99, OPERACAO_INDISPONIVEL, "Oferta original alterada ou indisponivel");
         }
     }
 

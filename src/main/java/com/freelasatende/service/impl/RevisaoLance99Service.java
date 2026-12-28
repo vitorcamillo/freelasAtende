@@ -127,6 +127,10 @@ public class RevisaoLance99Service {
             if (adapter.melhorarProposta(projeto, proposta) == null) {
                 throw new IllegalStateException("Envio sem retorno");
             }
+        } catch (Freelas99LancePayload.OfertaOriginalAlteradaException erro) {
+            notificar("Revisão encerrada sem envio no 99Freelas. Oferta original alterada ou indisponível em "
+                + projeto.getTitulo());
+            return;
         } catch (RuntimeException erro) {
             if (FalhaDeEnvio.recuperavel(erro)) {
                 acoes.liberarRevisaoDoLance(acao.getId());

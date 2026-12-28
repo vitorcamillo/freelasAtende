@@ -10,6 +10,8 @@ import java.sql.DatabaseMetaData;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
@@ -19,6 +21,26 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class DatabaseSchemaInitializerTest {
+
+    @Test
+    void migraLancesUmaVezPreservandoRegistrosLegados() throws Exception {
+        try (var connection = java.sql.DriverManager.getConnection(
+            "jdbc:h2:mem:public;MODE=MySQL;DATABASE_TO_LOWER=TRUE")) {
+            var db = new JdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection, true));
+            db.execute("CREATE TABLE acoes_pendentes (id BIGINT PRIMARY KEY)");
+            db.execute("INSERT INTO acoes_pendentes VALUES (1)");
+            assertThrows(org.springframework.dao.DataAccessException.class,
+                () -> DatabaseSchemaInitializer.criarEsquemaLances(db));
+            db.execute("CREATE TABLE propostas (id BIGINT PRIMARY KEY)");
+            db.execute("INSERT INTO propostas VALUES (1)");
+            DatabaseSchemaInitializer.criarEsquemaLances(db);
+            DatabaseSchemaInitializer.criarEsquemaLances(db);
+            assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM acoes_pendentes WHERE lance_revisado_em IS NULL", Integer.class));
+            assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM propostas WHERE prazo_dias IS NULL", Integer.class));
+            db.execute("INSERT INTO medias_lance (projeto_id, tipo, media, coletada_em) VALUES (1, 'SITE', 100, NOW())");
+            db.execute("INSERT INTO precos_referencia (tipo, valor, amostras, atualizado_em) VALUES ('SITE', 100, 1, NOW())");
+        }
+    }
 
     @Test
     void converteEnumsLegadosDePlataformaParaVarcharQuandoSchemaDesatualizado() throws Exception {

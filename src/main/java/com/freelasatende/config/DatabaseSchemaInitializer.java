@@ -1,10 +1,12 @@
 package com.freelasatende.config;
 
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
@@ -35,6 +37,53 @@ class DatabaseSchemaInitializer implements ApplicationRunner {
 
     private final DataSource dataSource;
     private final JdbcTemplate jdbcTemplate;
+
+    // ApplicationRunner roda depois da ativacao dos agendadores. O esquema obrigatorio
+    // precisa existir antes disso, e qualquer falha deve interromper o boot.
+    @PostConstruct
+    void prepararLances() throws SQLException {
+        if (!isMySql()) {
+            return;
+        }
+        try (Connection connection = dataSource.getConnection()) {
+            var db = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            db.execute("SET SESSION lock_wait_timeout = " + LOCK_WAIT_TIMEOUT_SEGUNDOS);
+            criarEsquemaLances(db);
+        }
+    }
+
+    static void criarEsquemaLances(JdbcTemplate db) {
+        adicionarColunaSeAusente(db, "acoes_pendentes", "lance_revisado_em",
+            "ALTER TABLE acoes_pendentes ADD COLUMN lance_revisado_em DATETIME(6) NULL");
+        adicionarColunaSeAusente(db, "propostas", "prazo_dias",
+            "ALTER TABLE propostas ADD COLUMN prazo_dias INT NULL");
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS medias_lance (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                projeto_id BIGINT NOT NULL UNIQUE,
+                tipo VARCHAR(20) NOT NULL,
+                media DECIMAL(12,2) NOT NULL,
+                coletada_em DATETIME(6) NOT NULL,
+                INDEX idx_lance_tipo_coleta (tipo, coletada_em)
+            )
+            """);
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS precos_referencia (
+                tipo VARCHAR(20) PRIMARY KEY,
+                valor DECIMAL(12,2) NOT NULL,
+                amostras INT NOT NULL,
+                atualizado_em DATETIME(6) NOT NULL
+            )
+            """);
+    }
+
+    private static void adicionarColunaSeAusente(JdbcTemplate db, String tabela, String coluna, String sql) {
+        if (db.queryForList("SELECT column_name FROM information_schema.columns "
+            + "WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?",
+            String.class, tabela, coluna).isEmpty()) {
+            db.execute(sql);
+        }
+    }
 
     @Override
     public void run(ApplicationArguments args) throws Exception {

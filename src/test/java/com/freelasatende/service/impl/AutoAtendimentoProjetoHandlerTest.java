@@ -65,16 +65,16 @@ class AutoAtendimentoProjetoHandlerTest {
         verify(projetoRepository).save(projeto);
     }
 
-    @Test
-    void candidaturaInicialCurtaComEscritaRealEhExecutadaSemPendenciaHumana() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = ModoSistema.class, names = {"REGULAR", "ENSINAMENTO"})
+    void candidaturaInicialCurtaComEscritaRealEhExecutadaSemPendenciaHumana(ModoSistema modo) throws Exception {
         AutoAtendimentoProjetoHandler handler = handler(PlataformaFreela.UPWORK, true, false);
         Projeto projeto = projeto(PlataformaFreela.UPWORK, 91L, "API Python");
         Proposta proposta = Proposta.builder()
             .valorProposto(new BigDecimal("100"))
             .mensagem("Ja foi atendido?").build();
         when(hooks.criarOuRecuperarAcaoProjeto(
-            eq(projeto), eq(TipoAcaoPendente.ENVIAR_PROPOSTA), any(), any(), eq("Ja foi atendido?"),
-            eq(ModoSistema.REGULAR)
+            eq(projeto), eq(TipoAcaoPendente.ENVIAR_PROPOSTA), any(), any(), eq("Ja foi atendido?"), eq(modo)
         )).thenReturn(AcaoPendente.builder()
             .plataforma(PlataformaFreela.UPWORK)
             .projetoId(projeto.getId())
@@ -82,7 +82,7 @@ class AutoAtendimentoProjetoHandlerTest {
             .status(StatusAcaoPendente.PENDENTE)
             .build());
 
-        handler.tratarProposta(projeto, proposta, ModoSistema.REGULAR);
+        handler.tratarProposta(projeto, proposta, modo);
 
         verify(hooks).executarAcao(argThat(acao ->
             acao.getTipo() == TipoAcaoPendente.ENVIAR_PROPOSTA

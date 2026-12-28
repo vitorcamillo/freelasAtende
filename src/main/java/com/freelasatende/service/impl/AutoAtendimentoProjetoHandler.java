@@ -114,16 +114,16 @@ class AutoAtendimentoProjetoHandler {
                 .perguntaParaUsuario("Pode seguir com este valor e este texto ou devo ajustar algo antes?")
                 .regraAprendizadoSugerida("Quando escopo e valor estiverem claros, gerar proposta curta e manter pendente para aprovacao.")
                 .build()),
-            proposta.getMensagem(),
-            modo
+            proposta.getMensagem(), modo
         );
 
         if (acao == null || acao.getTipo() != TipoAcaoPendente.ENVIAR_PROPOSTA) {
             return;
         }
 
-        if (!proposta.isExigeAprovacao()
-            && operationalSafetyPolicy.allowsAutomaticClientSend(modo, realWriteEnabled, realWriteSimulateEnabled)) {
+        if (!proposta.isExigeAprovacao() && (lance
+            ? operationalSafetyPolicy.allowsAutomaticClientSend(modo, realWriteEnabled, realWriteSimulateEnabled)
+            : operationalSafetyPolicy.clientWritePathEnabled(realWriteEnabled, realWriteSimulateEnabled))) {
             if (!GravacaoAcaoPendente.transicao(
                 acaoPendenteRepository, acao, StatusAcaoPendente.PENDENTE, StatusAcaoPendente.APROVADA)) {
                 log.info("Proposta do projeto {} ja decidida por outra execucao; envio automatico cancelado", projeto.getId());

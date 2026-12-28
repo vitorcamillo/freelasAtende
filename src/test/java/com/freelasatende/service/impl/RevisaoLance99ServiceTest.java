@@ -139,6 +139,21 @@ class RevisaoLance99ServiceTest {
     }
 
     @Test
+    void alteracaoManualEntreLeiturasEncerraRevisaoSemErro() {
+        when(adapter.melhorarProposta(any(), any())).thenAnswer(i -> {
+            var pagina = new PaginaLance(new BigDecimal("911.11"), 15, true, new BigDecimal("950"), true);
+            Freelas99LancePayload.validarOferta(pagina, i.getArgument(1), false);
+            return null;
+        });
+        service.revisar(agora);
+        verify(acoes).reivindicarRevisaoDoLance(1L, agora);
+        verify(acoes, never()).liberarRevisaoDoLance(anyLong());
+        verifyNoInteractions(historico);
+        verify(telegram).enviarNotificacao(contains("Revisão encerrada sem envio"));
+        verifyNoMoreInteractions(telegram);
+    }
+
+    @Test
     void respeitaPiso() {
         pagina("100", "900");
         service.revisar(agora);
