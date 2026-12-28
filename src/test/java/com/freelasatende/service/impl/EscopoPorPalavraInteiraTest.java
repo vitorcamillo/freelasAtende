@@ -2,6 +2,7 @@ package com.freelasatende.service.impl;
 
 import com.freelasatende.model.entity.Projeto;
 import com.freelasatende.model.enums.PlataformaFreela;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -29,6 +30,13 @@ class EscopoPorPalavraInteiraTest {
         "Automação do PJE", "Automação com n8n para hardware", "Robô de trading com Kotlin"})
     void bloqueia(String titulo) {
         assertFalse(capaz(titulo, "SIM"));
+    }
+
+    @Test
+    void aceitaProcessosJudiciaisNaWorkana() {
+        var projeto = Projeto.builder().plataforma(PlataformaFreela.WORKANA)
+            .titulo("Robô para consultar processos judiciais").build();
+        assertTrue(AvaliadorIaAvaliacaoHelper.interpretarRespostaAvaliacao(projeto, "SIM").capaz());
     }
 
     @ParameterizedTest
