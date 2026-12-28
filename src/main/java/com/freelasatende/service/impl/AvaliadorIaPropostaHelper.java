@@ -9,10 +9,14 @@ import com.freelasatende.util.IaSafetyPolicy;
 import com.freelasatende.util.RetryUtils;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 @Slf4j
 final class AvaliadorIaPropostaHelper {
 
     private static final int LIMITE_PROPOSTA = 900;
+    private static final Pattern FIM_DE_FRASE = Pattern.compile("[.!?\u2026][\"')\u201d]*(?=\\s|$)");
     private static final int MAX_TENTATIVAS_PROPOSTA_VALIDA = 3;
 
     private AvaliadorIaPropostaHelper() {
@@ -47,7 +51,8 @@ final class AvaliadorIaPropostaHelper {
                 if (resposta != null && !resposta.isBlank()) {
                     String saneada = iaSafetyPolicy.sanitize(resposta, LIMITE_PROPOSTA);
                     if (saneada != null && !saneada.isBlank()) {
-                        ultimoTextoSano = saneada;
+                        String completa = semFraseCortada(saneada);
+                        ultimoTextoSano = completa.isBlank() ? saneada : completa;
                     }
                 }
                 if (tentativa < MAX_TENTATIVAS_PROPOSTA_VALIDA) {
@@ -84,6 +89,10 @@ final class AvaliadorIaPropostaHelper {
         if (saneada == null || saneada.isBlank()) {
             throw new IllegalStateException("IA gerou texto de proposta bloqueado pela politica de seguranca.");
         }
+        saneada = semFraseCortada(saneada);
+        if (saneada.isBlank()) {
+            throw new IllegalStateException("IA gerou texto de proposta sem nenhuma frase completa.");
+        }
         if (AvaliadorIaRuntimeHelper.textoPropostaInvalido(saneada)) {
             throw new IllegalStateException("IA gerou texto de proposta reprovado pela qualidade.");
         }
@@ -104,6 +113,16 @@ final class AvaliadorIaPropostaHelper {
         return saneada;
     }
 
+    /** A IA as vezes para no meio da ultima frase; o cliente recebe so ate a ultima completa. */
+    static String semFraseCortada(String texto) {
+        Matcher fim = FIM_DE_FRASE.matcher(texto);
+        int corte = 0;
+        while (fim.find()) {
+            corte = fim.end();
+        }
+        return texto.substring(0, corte).trim();
+    }
+
     private static String promptComCorrecao(String promptBase, int tentativa, RuntimeException falhaAnterior) {
         if (tentativa <= 1 || falhaAnterior == null) {
             return promptBase;
@@ -118,6 +137,7 @@ final class AvaliadorIaPropostaHelper {
             - Nao retorne vazio
             - Se o motivo citar "texto_longo" ou "texto_longo_demais", escreva bem mais curto, alvo de 350 caracteres
             - Se o motivo citar "ideia_repetida", diga cada coisa uma unica vez e remova parafrase do que ja foi dito
+            - Se o motivo citar "politica de seguranca", retire nome de aplicativo de mensagem ou e-mail, Pix, telefone, link, "por fora", "garantido" e "100%%"; diga "aplicativo de mensagens" ou "pagamento instantaneo"
             - Nao use lista, placeholder, saudacao formal ou texto de template
             - Nao fale de desconto, novo valor, prazo fechado ou contato fora da plataforma
             - Nao explique a falha

@@ -152,14 +152,15 @@ final class AvaliadorIaPromptFactory {
             - Evite frases genéricas como "consigo entregar com qualidade" sem contexto
             - Não use lista, "segue abaixo", "prezado cliente", "aguardo seu retorno" ou "qualquer dúvida estou à disposição"
             - Não use "com isso consigo", "assim monto uma proposta", "detalhes da proposta" ou promessa de desconto/novo valor
+            - NUNCA escreva nome de aplicativo de mensagem ou e-mail (WhatsApp, Telegram, Discord, Gmail), nem Pix, mesmo que o projeto peça: a plataforma trata como contato externo e o texto é descartado. Diga "aplicativo de mensagens" ou "pagamento instantâneo"
             - Nunca repita como checklist tudo que foi pedido; vá direto pra abordagem e disponibilidade
             - Mantenha a proposta inteiramente no idioma escolhido pela regra de IDIOMA acima; nunca misture idiomas no mesmo texto
 
             Exemplo de abertura RUIM (nunca faça isso, é uma lista disfarçada de frase):
-            "Vi que você precisa de catálogo de produtos, área de login e integração com WhatsApp. Vou fazer isso para você em 20 dias."
+            "Vi que você precisa de catálogo de produtos, área de login e painel administrativo. Vou fazer isso para você em 20 dias."
 
             Exemplo de abertura BOA (o entendimento aparece em UM detalhe, não numa lista):
-            "Catálogo bem organizado por categoria eu já resolvi em projetos parecidos — a parte que mais me interessa aqui é deixar a integração com WhatsApp realmente fluida pro cliente final."
+            "Catálogo bem organizado por categoria eu já resolvi em projetos parecidos — a parte que mais me interessa aqui é deixar o envio do pedido realmente fluido pro cliente final."
 
             Projeto:
             - Título: %s
