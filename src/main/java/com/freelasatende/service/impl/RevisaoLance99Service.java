@@ -9,8 +9,6 @@ import com.freelasatende.model.enums.StatusAcaoPendente;
 import com.freelasatende.model.enums.TipoAcaoPendente;
 import com.freelasatende.model.enums.TipoInteracao;
 import com.freelasatende.model.enums.TipoServico;
-import com.freelasatende.policy.OperationalSafetyPolicy;
-import com.freelasatende.scheduler.PollingScheduler;
 import com.freelasatende.repository.AcaoPendenteRepository;
 import com.freelasatende.repository.InteracaoRepository;
 import com.freelasatende.service.interfaceServico.HistoricoService;
@@ -45,8 +43,6 @@ public class RevisaoLance99Service {
     private final HistoricoService historico;
     private final TelegramService telegram;
     private final ObjectMapper mapper;
-    private final PollingScheduler polling;
-    private final OperationalSafetyPolicy policy;
     /** Sem media ainda: a mesma pagina so e relida depois de 6 h. */
     private final Map<Long, LocalDateTime> conferidas = new ConcurrentHashMap<>();
 
@@ -56,8 +52,9 @@ public class RevisaoLance99Service {
     @Value("${lance99.revisao-horas:24}")
     private int revisaoHoras = 24;
 
+    /** Vale em qualquer modo, inclusive ENSINAMENTO: decisao do dono, como no envio do lance. */
     public void revisar(LocalDateTime agora) {
-        if (!escritaReal || !lance99.ativo(FREELAS_99) || !permiteRevisao()) {
+        if (!escritaReal || !lance99.ativo(FREELAS_99)) {
             return;
         }
         conferidas.values().removeIf(em -> !em.isAfter(agora.minusHours(6)));
@@ -81,11 +78,6 @@ public class RevisaoLance99Service {
                 }
             }
         }
-    }
-
-    private boolean permiteRevisao() {
-        var modo = polling.getModoAtual();
-        return modo != null && policy.allowsAutomaticClientSend(modo, escritaReal, false);
     }
 
     private void revisarAcao(AcaoPendente acao, LocalDateTime agora) throws Exception {
@@ -117,7 +109,7 @@ public class RevisaoLance99Service {
 
         var novo = CalculadoraLance.calcular(tipo, media, null, tabela.precoAtual(tipo), BigDecimal.valueOf(50)).valor();
         // A reivindicacao fica gravada mesmo se o envio perder a confirmacao.
-        if (!permiteRevisao() || acoes.reivindicarRevisaoDoLance(acao.getId(), agora) != 1
+        if (acoes.reivindicarRevisaoDoLance(acao.getId(), agora) != 1
             || novo.subtract(atual).abs().compareTo(atual.multiply(new BigDecimal("0.02"))) < 0) {
             return;
         }

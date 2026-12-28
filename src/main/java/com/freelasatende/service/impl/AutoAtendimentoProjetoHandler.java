@@ -121,9 +121,9 @@ class AutoAtendimentoProjetoHandler {
             return;
         }
 
-        if (!proposta.isExigeAprovacao() && (lance
-            ? operationalSafetyPolicy.allowsAutomaticClientSend(modo, realWriteEnabled, realWriteSimulateEnabled)
-            : operationalSafetyPolicy.clientWritePathEnabled(realWriteEnabled, realWriteSimulateEnabled))) {
+        // Decisao do dono: passadas as aprovacoes iniciais, o lance sai sozinho em qualquer modo.
+        if (!proposta.isExigeAprovacao()
+            && operationalSafetyPolicy.clientWritePathEnabled(realWriteEnabled, realWriteSimulateEnabled)) {
             if (!GravacaoAcaoPendente.transicao(
                 acaoPendenteRepository, acao, StatusAcaoPendente.PENDENTE, StatusAcaoPendente.APROVADA)) {
                 log.info("Proposta do projeto {} ja decidida por outra execucao; envio automatico cancelado", projeto.getId());

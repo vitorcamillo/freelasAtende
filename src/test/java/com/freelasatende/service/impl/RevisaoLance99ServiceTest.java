@@ -4,9 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.freelasatende.model.dto.PaginaLance;
 import com.freelasatende.model.entity.AcaoPendente;
 import com.freelasatende.model.entity.Proposta;
-import com.freelasatende.model.enums.ModoSistema;
-import com.freelasatende.policy.OperationalSafetyPolicy;
-import com.freelasatende.scheduler.PollingScheduler;
 import com.freelasatende.repository.AcaoPendenteRepository;
 import com.freelasatende.repository.InteracaoRepository;
 import com.freelasatende.service.interfaceServico.HistoricoService;
@@ -39,14 +36,12 @@ class RevisaoLance99ServiceTest {
     private final HistoricoService historico = mock(HistoricoService.class);
     private final TelegramService telegram = mock(TelegramService.class);
     private final ObjectMapper mapper = new ObjectMapper();
-    private final PollingScheduler polling = mock(PollingScheduler.class);
     private final RevisaoLance99Service service = new RevisaoLance99Service(lance, acoes, interacoes,
-        registry, tabela, historico, telegram, mapper, polling, new OperationalSafetyPolicy());
+        registry, tabela, historico, telegram, mapper);
 
     @BeforeEach
     void preparar() throws Exception {
         ReflectionTestUtils.setField(service, "escritaReal", true);
-        when(polling.getModoAtual()).thenReturn(ModoSistema.REGULAR);
         when(lance.ativo(FREELAS_99)).thenReturn(true);
         when(registry.para(FREELAS_99)).thenReturn(adapter);
         when(acoes.reivindicarRevisaoDoLance(anyLong(), eq(agora))).thenReturn(1);
@@ -76,13 +71,6 @@ class RevisaoLance99ServiceTest {
         service.revisar(agora);
         verify(acoes).reivindicarRevisaoDoLance(1L, agora);
         verify(adapter, never()).melhorarProposta(any(), any());
-    }
-
-    @Test
-    void ensinamentoImpedeRevisaoAutomatica() {
-        when(polling.getModoAtual()).thenReturn(ModoSistema.ENSINAMENTO);
-        service.revisar(agora);
-        verifyNoInteractions(acoes, adapter);
     }
 
     @Test

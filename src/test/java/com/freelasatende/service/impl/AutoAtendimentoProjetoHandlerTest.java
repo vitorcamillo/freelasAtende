@@ -45,7 +45,7 @@ class AutoAtendimentoProjetoHandlerTest {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"REGULAR,true,true,true", "REGULAR,false,true,false",
-        "ENSINAMENTO,false,true,true", "REGULAR,false,false,true"})
+        "ENSINAMENTO,false,true,false", "ENSINAMENTO,true,true,true", "REGULAR,false,false,true"})
     void aprovaLance99(ModoSistema modo, boolean exige, boolean reserva, boolean aprovar) throws Exception {
         when(lance99.temReservaParaEnvio()).thenReturn(reserva);
         var plataforma = PlataformaFreela.FREELAS_99;
