@@ -21,7 +21,7 @@ public final class OrientacaoUsuario {
         String texto = feedback.replaceAll("\\s+", " ").trim()
             .replaceFirst("(?iu)^orienta[cç][aã]o de ensino: *", "");
         String chave = AnonimizadorTexto.chave(texto);
-        if (texto.length() < 6 || BOTOES.stream().anyMatch(chave::contains)
+        if (texto.isBlank() || BOTOES.stream().anyMatch(chave::contains)
             || Arrays.stream(MotivoAprendizado.values()).anyMatch(m -> m.name().equalsIgnoreCase(texto))) {
             return Optional.empty();
         }

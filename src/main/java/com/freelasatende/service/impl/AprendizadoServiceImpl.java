@@ -104,7 +104,7 @@ public class AprendizadoServiceImpl implements AprendizadoService {
             .motivo(tipoAcao != null ? tipoAcao.name() : null)
             .modoUsado(modoUsado)
             .feedbackUsuario(feedbackLimpo)
-            .regrasAprendidas(classificarFeedbackComoRegra(foiAprovado, feedbackLimpo, motivoSeguro))
+            .regrasAprendidas(classificarFeedbackComoRegra(foiAprovado, feedbackLimpo, motivoSeguro, origemFeedback))
             .motivoAprendizado(motivoSeguro)
             .tipoAcao(tipoAcao)
             .statusRegra(StatusRegraAprendida.CONFIRMADA)
@@ -175,12 +175,12 @@ public class AprendizadoServiceImpl implements AprendizadoService {
         return item;
     }
 
-    private String classificarFeedbackComoRegra(Boolean aprovado, String feedback, MotivoAprendizado motivoAprendizado) {
+    private String classificarFeedbackComoRegra(Boolean aprovado, String feedback, MotivoAprendizado motivoAprendizado, String origem) {
         String texto = feedback != null ? feedback.trim().toLowerCase() : "";
         MotivoAprendizado motivo = motivoAprendizado != null ? motivoAprendizado : MotivoAprendizado.fromTexto(texto);
 
         var livre = OrientacaoUsuario.livre(feedback);
-        if (livre.isPresent() && aprovado != null) {
+        if (livre.isPresent() && aprovado != null && (origem == null || !origem.startsWith("BOTAO_"))) {
             // Combinar contato ou pagamento por fora nunca vira regra, nem com as palavras do dono.
             if (!com.freelasatende.util.AnonimizadorTexto.semContatoOuSegredo(livre.get())) {
                 return "Bloquear qualquer contato, pagamento ou combinacao fora da plataforma.";

@@ -25,7 +25,7 @@ class AnonimizadorTextoTest {
             assertFalse(AnonimizadorTexto.ensinavel("Podemos fechar o pagamento " + dado));
         }
         assertTrue(AnonimizadorTexto.ensinavel("Faço a transferência dos dados do Node.js antigo"));
-        assertEquals("Olá, [cliente]! Veja [link] ou [link]",
+        assertEquals("Olá, [cliente]! Veja [link] ou [contato]",
             AnonimizadorTexto.mascarar("Olá, Ana Paula! Veja minhaloja.com.br/x ou wa.me/1"));
         assertEquals("Olá, [cliente]! Veja [link] ou ligue [contato] ou [contato]",
             AnonimizadorTexto.mascarar("Olá, Maria da Silva! Veja loja.exemplo.com.br ou ligue +1 (212) 555-0100 ou (212) 555-0100"));

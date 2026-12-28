@@ -24,7 +24,7 @@ class ExemplosAprendidosServiceTest {
         var troca = Aprendizado.builder().origemFeedback("REESCRITA").data(LocalDateTime.now().minusDays(1))
             .textoReescrito(texto).textoOriginal("Quais campos voce quer?").feedbackUsuario("Evite usar emojis").build();
         when(repo.findTop150ByOrigemFeedbackAndFoiAprovadoTrueOrderByDataDesc("REESCRITA")).thenReturn(List.of(troca));
-        when(repo.buscarOrientacoesDigitadas(any())).thenReturn(List.of(troca));
+        when(repo.buscarOrientacoesDigitadas(any())).thenReturn(List.of(troca.getFeedbackUsuario()));
         String sem = service.formatar(ContextoUso.CONVERSA, "");
         assertTrue(sem.contains("Evite usar emojis"));
         assertFalse(sem.contains("cadastro"));
@@ -35,6 +35,16 @@ class ExemplosAprendidosServiceTest {
         assertTrue(bloco.contains("Oi [cliente], preciso"));
         assertFalse(bloco.contains("Lia"));
         assertFalse(bloco.contains("numero"));
+    }
+
+    @Test
+    void mascaraNomeMinusculoEExcluiContatoNoBlocoParaIa() {
+        when(repo.findTop150ByOrigemFeedbackAndFoiAprovadoTrueOrderByDataDesc("APROVACAO"))
+            .thenReturn(List.of(aprovado("Oi, joão! Posso revisar o cadastro?"),
+                aprovado("Me chama por aqui: https://wa.me/5511999999999")));
+        String bloco = service.formatar(ContextoUso.CONVERSA, "");
+        assertTrue(bloco.contains("Oi, [cliente]! Posso revisar"));
+        assertFalse(bloco.contains("joão") || bloco.contains("Me chama"));
     }
 
     @Test
@@ -65,6 +75,7 @@ class ExemplosAprendidosServiceTest {
         when(repo.findTop150ByOrigemFeedbackAndFoiAprovadoTrueOrderByDataDesc("APROVACAO")).thenReturn(List.of(pergunta));
 
         String conversa = service.formatar(ContextoUso.CONVERSA, "integrar estoque da loja");
+        assertTrue(conversa.contains("estoque") && conversa.contains("layout"));
         assertTrue(conversa.indexOf("estoque") < conversa.indexOf("layout"));
         assertTrue(conversa.contains("parte 0") && conversa.contains("parte 1"));
         assertFalse(conversa.contains("parte 2"));

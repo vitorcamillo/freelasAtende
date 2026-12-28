@@ -67,12 +67,12 @@ public class ExemplosAprendidosService {
         return repository.findTop150ByOrigemFeedbackAndFoiAprovadoTrueOrderByDataDesc(origem);
     }
 
-    private String montar(List<Aprendizado> orientacoes, List<Exemplo> exemplos,
+    private String montar(List<String> orientacoes, List<Exemplo> exemplos,
                           List<Aprendizado> trocas, List<Aprendizado> aprovados) {
         var bloco = new StringBuilder();
         Set<String> vistos = new HashSet<>();
-        for (var a : orientacoes) {
-            String livre = OrientacaoUsuario.livre(a.getFeedbackUsuario()).map(this::limpar).orElse("");
+        for (String feedback : orientacoes) {
+            String livre = OrientacaoUsuario.livre(feedback).map(this::limpar).orElse("");
             if (livre.isBlank() || !AnonimizadorTexto.semContatoOuSegredo(livre)) continue;
             if (!vistos.add(chave(livre))) continue;
             if (bloco.isEmpty()) bloco.append("ORIENTACOES QUE O DONO ESCREVEU (siga as gerais; "

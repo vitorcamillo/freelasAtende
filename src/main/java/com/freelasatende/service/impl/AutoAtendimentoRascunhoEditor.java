@@ -235,7 +235,7 @@ class AutoAtendimentoRascunhoEditor {
             palavrasDoDono(regraConfirmada, payload.path("regraAprendizadoSugerida").asText(""), pergunta, resposta),
             textoAtual,
             null,
-            "RESPOSTA_DUVIDA_IA"
+            "RESPOSTA_DUVIDA_DONO"
         );
 
         if (textoAtual.isBlank()) {

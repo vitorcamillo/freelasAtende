@@ -18,11 +18,13 @@ import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 @Service
 @Slf4j
 @RequiredArgsConstructor
 public class AprendizadoConversaService {
+    private static final int LOTE = 60;
     /** 2020: valores menores sao ids que a plataforma devolve no lugar da data. */
     private static final long DATA_REAL_MINIMA = 1_577_836_800_000L;
     private final AprendizadoRepository aprendizados;
@@ -44,18 +46,20 @@ public class AprendizadoConversaService {
         Long projeto = plataforma.idInterno(plataforma.idExterno(conversa.getIdProjeto()));
         boolean respondeu = visiveis.stream().anyMatch(m -> Boolean.FALSE.equals(m.getEnviadaPorMim()));
         var previews = registros.buscarPreviews(plataforma, conversa.getIdConversa(), projeto,
-            List.of(StatusMensagemCliente.ENVIADA, StatusMensagemCliente.SIMULADA, StatusMensagemCliente.PENDENTE))
+            List.of(StatusMensagemCliente.ENVIADA))
             .stream().map(AnonimizadorTexto::chave).filter(s -> !s.isEmpty()).toList();
-        int primeira = Math.max(0, visiveis.size() - 60);
         String prefixo = "plataforma:" + plataforma.key() + "|conversa:" + conversa.getIdConversa() + "|mensagem:";
-        var existentes = aprendizados.buscarChavesExistentes(visiveis.stream()
-            .map(m -> prefixo + m.getId()).toList());
+        Set<String> existentes = Set.of();
         var inicioRegistros = registros.buscarInicioDosRegistros(plataforma);
         // Conversa aberta por um envio registrado: tudo o que o bot disse nela tambem tem registro.
         String abertura = AnonimizadorTexto.chave(visiveis.get(0).getTexto());
         boolean abertaPeloBot = Boolean.TRUE.equals(visiveis.get(0).getEnviadaPorMim()) && previews.stream().anyMatch(p -> coincide(p, abertura));
         for (int i = 0; i < visiveis.size(); i++) {
-            if (i > 0 && i < primeira) continue;
+            if (i % LOTE == 0) {
+                var lote = visiveis.subList(i, Math.min(i + LOTE, visiveis.size()));
+                existentes = aprendizados.buscarChavesExistentes(lote.stream()
+                    .map(m -> prefixo + m.getId()).toList());
+            }
             var m = visiveis.get(i);
             if (!Boolean.TRUE.equals(m.getEnviadaPorMim()) || m.getId() == null) continue;
             String origem = prefixo + m.getId();

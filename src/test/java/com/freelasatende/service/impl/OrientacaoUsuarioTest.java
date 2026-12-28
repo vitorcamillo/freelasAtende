@@ -12,6 +12,6 @@ class OrientacaoUsuarioTest {
         assertTrue(OrientacaoUsuario.livre("Reescreva a mensagem atual sem emojis").isPresent());
         assertTrue(OrientacaoUsuario.livre("Sem oi").isPresent());
         assertTrue(OrientacaoUsuario.livre("FORA_DO_TOM").isEmpty());
-        assertTrue(OrientacaoUsuario.livre("curto").isEmpty());
+        assertEquals("curto", OrientacaoUsuario.livre("curto").orElseThrow());
     }
 }

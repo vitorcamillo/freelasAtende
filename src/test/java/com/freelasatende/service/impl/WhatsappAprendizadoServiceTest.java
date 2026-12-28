@@ -42,6 +42,16 @@ class WhatsappAprendizadoServiceTest {
     }
 
     @Test
+    void naoConfundeAnaComAnaPaulaQuandoMidiaFoiOmitida() {
+        byte[] arquivo = """
+            01/01/26 10:00 - Ana: <Mídia omitida>
+            01/01/26 10:01 - Ana Paula: Posso confirmar o cadastro hoje mesmo.
+            """.getBytes(UTF_8);
+        assertTrue(service.estudar("a.txt", arquivo, "Ana").contains("Quem é você"));
+        verifyNoInteractions(repo, ia);
+    }
+
+    @Test
     void guardaSomenteDonoMascaradoUmaVez() {
         var ids = new HashSet<String>();
         when(repo.existsByChaveOrigem(anyString())).thenAnswer(i -> ids.contains(i.getArgument(0, String.class)));
@@ -50,7 +60,7 @@ class WhatsappAprendizadoServiceTest {
             ids.add(registro.getChaveOrigem());
             return registro;
         });
-        service.estudar("a.txt", CONVERSA, "eu: LUM");
+        service.estudar("a.txt", CONVERSA, "eu: LUMINA");
         assertTrue(service.estudar("a.txt", CONVERSA, "sou Lúmina").contains("0 novas"));
         assertTrue(service.estudar("a.txt", CONVERSA, null).contains("Quem é você"));
         var captor = ArgumentCaptor.forClass(Aprendizado.class);

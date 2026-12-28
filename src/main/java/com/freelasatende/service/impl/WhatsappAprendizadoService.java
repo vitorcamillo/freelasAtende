@@ -85,9 +85,7 @@ public class WhatsappAprendizadoService {
         if (legenda == null || legenda.isBlank()) return null;
         String busca = normalizar(legenda.strip().replaceFirst("(?iu)^(?:eu\\s*:|sou\\b)\\s*", ""));
         if (busca.isBlank()) return null;
-        var candidatos = nomes.stream().filter(n -> normalizar(n).startsWith(busca)).toList();
-        if (candidatos.size() == 1) return candidatos.get(0);
-        var exatos = candidatos.stream().filter(n -> normalizar(n).equals(busca)).toList();
+        var exatos = nomes.stream().filter(n -> normalizar(n).equals(busca)).toList();
         return exatos.size() == 1 ? exatos.get(0) : null;
     }
 

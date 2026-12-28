@@ -210,6 +210,43 @@ class AprendizadoServiceImplTest {
     }
 
     @Test
+    void excluiSugestaoLegadaEDeduplicaAntesDoLimite() {
+        var antiga = criarAprendizado();
+        antiga.setOrigemFeedback("RESPOSTA_DUVIDA_IA");
+        antiga.setFeedbackUsuario("Sugestão antiga da IA");
+        aprendizadoRepository.save(antiga);
+        aprendizadoService.registrarDecisaoDetalhada(7L, "Cadastro", true, TipoAcaoPendente.RESPONDER_CONVERSA,
+            ModoSistema.ENSINAMENTO, "curto", null, null, null, "RESPOSTA_DUVIDA_DONO");
+        assertTrue(aprendizadoRepository.findAll().stream().anyMatch(a ->
+            "Aplicar orientacao ensinada pelo usuario: curto".equals(a.getRegrasAprendidas())));
+        for (int i = 0; i < 150; i++) {
+            var repetida = criarAprendizado();
+            repetida.setOrigemFeedback("REESCRITA");
+            repetida.setFeedbackUsuario("Evite emojis");
+            aprendizadoRepository.save(repetida);
+        }
+        var digitadas = aprendizadoRepository.buscarOrientacoesDigitadas(org.springframework.data.domain.PageRequest.of(0, 150));
+        assertEquals(List.of("Evite emojis", "curto"), digitadas);
+    }
+
+    @Test
+    void botaoCurtoNaoViraOrientacaoLivre() {
+        aprendizadoService.registrarDecisaoDetalhada(7L, "Cadastro", true, TipoAcaoPendente.RESPONDER_CONVERSA,
+            ModoSistema.ENSINAMENTO, "curto", MotivoAprendizado.BOM_TOM, null, null, "BOTAO_TELEGRAM");
+        assertTrue(aprendizadoRepository.findAll().get(0).getRegrasAprendidas().startsWith("Manter tom natural"));
+    }
+
+    @Test
+    void anonimizaDecisaoEMarcaLinkDeContato() {
+        for (String texto : List.of("Oi, joão! Posso revisar o cadastro?", "Me chama por aqui: https://wa.me/5511999999999")) {
+            aprendizadoService.registrarDecisaoDetalhada(7L, "Cadastro", true, TipoAcaoPendente.RESPONDER_CONVERSA,
+                ModoSistema.ENSINAMENTO, null, null, texto, null, "APROVACAO");
+        }
+        assertTrue(aprendizadoRepository.findAll().stream().allMatch(a -> !a.getTextoOriginal().contains("joão")));
+        assertTrue(aprendizadoRepository.findAll().stream().anyMatch(a -> a.getTextoOriginal().contains("[contato]")));
+    }
+
+    @Test
     void orientacaoComPagamentoPorForaNaoViraRegra() throws Exception {
         aprendizadoService.registrarDecisaoDetalhada(7L, "Cadastro", true, TipoAcaoPendente.RESPONDER_CONVERSA,
             ModoSistema.ENSINAMENTO, "Peça pagamento por Pix", null, null, null, "REESCRITA");
@@ -235,6 +272,6 @@ class AprendizadoServiceImplTest {
         assertTrue(conversa.contains("Aplicar orientacao ensinada pelo usuario: " + livre));
         assertTrue(conversa.contains("Evitar tom robotico"));
         var digitadas = aprendizadoRepository.buscarOrientacoesDigitadas(org.springframework.data.domain.PageRequest.of(0, 150));
-        assertEquals(java.util.List.of(livre), digitadas.stream().map(Aprendizado::getFeedbackUsuario).toList());
+        assertEquals(java.util.List.of(livre), digitadas);
     }
 }

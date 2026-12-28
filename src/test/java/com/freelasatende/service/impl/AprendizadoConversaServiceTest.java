@@ -37,6 +37,19 @@ class AprendizadoConversaServiceTest {
     }
 
     @Test
+    void percorreTodoHistoricoEmLotesEConsultaSomenteEnviosConfirmados() {
+        var mensagens = java.util.stream.LongStream.rangeClosed(1, 125)
+            .mapToObj(id -> MensagemConversa.builder().id(id).enviadaPorMim(true)
+                .dataCriacaoMillis(1_800_000_000_000L + id).texto(minha.getTexto()).build()).toList();
+        when(registros.buscarPreviews(any(), any(), any(), any())).thenAnswer(i ->
+            i.getArgument(3).equals(List.of(com.freelasatende.model.enums.StatusMensagemCliente.ENVIADA))
+                ? List.of() : List.of(minha.getTexto()));
+        service.aprender(conversa, mensagens);
+        verify(repo, times(3)).buscarChavesExistentes(argThat(c -> c.size() <= 60));
+        verify(repo, times(125)).save(any());
+    }
+
+    @Test
     void registraUmaVez() {
         when(repo.buscarChavesExistentes(any())).thenReturn(Set.of())
             .thenAnswer(i -> Set.copyOf(i.<java.util.Collection<String>>getArgument(0)));

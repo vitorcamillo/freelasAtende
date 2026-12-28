@@ -92,7 +92,7 @@ class ControleControllerEnsinoTest extends ControleControllerTestSupport {
         var aprendizados = aprendizadoRepository.findAll();
         assertTrue(aprendizados.size() >= 1);
         assertEquals(1, aprendizados.stream()
-            .filter(aprendizado -> "RESPOSTA_DUVIDA_IA".equals(aprendizado.getOrigemFeedback()))
+            .filter(aprendizado -> "RESPOSTA_DUVIDA_DONO".equals(aprendizado.getOrigemFeedback()))
             .count());
         assertTrue(aprendizados.stream()
             .anyMatch(aprendizado -> aprendizado.getRegrasAprendidas().contains("Sem prazo no anuncio")));
@@ -112,7 +112,7 @@ class ControleControllerEnsinoTest extends ControleControllerTestSupport {
             .andExpect(jsonPath("$.sucesso").value(true));
 
         assertEquals(java.util.List.of("Pergunte o prazo antes de propor."), aprendizadoRepository.findAll().stream()
-            .filter(a -> "RESPOSTA_DUVIDA_IA".equals(a.getOrigemFeedback()))
+            .filter(a -> "RESPOSTA_DUVIDA_DONO".equals(a.getOrigemFeedback()))
             .map(a -> a.getFeedbackUsuario()).toList());
     }
 

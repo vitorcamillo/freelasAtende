@@ -29,13 +29,14 @@ public interface AprendizadoRepository extends JpaRepository<Aprendizado, Long> 
 
     /** Orientacoes digitadas pelo dono; os textos fixos dos botoes ficam fora para nao esgotar o limite. */
     @org.springframework.data.jpa.repository.Query("""
-        select a from Aprendizado a
-        where a.foiAprovado = true and a.origemFeedback in ('REESCRITA', 'RESPOSTA_DUVIDA_IA')
+        select a.feedbackUsuario from Aprendizado a
+        where a.foiAprovado = true and a.origemFeedback in ('REESCRITA', 'RESPOSTA_DUVIDA_DONO')
           and a.feedbackUsuario not like '%Reescreva a mensagem atual criando uma alternativa diferente%'
           and a.feedbackUsuario not like '%Reescreva a mensagem atual com tom mais humano, direto e natural%'
           and a.feedbackUsuario not like '%Reescreva a mensagem atual em no maximo 350 caracteres%'
           and a.feedbackUsuario not like '%Reescreva dizendo cada coisa uma unica vez%'
-        order by a.data desc
+        group by a.feedbackUsuario
+        order by max(a.data) desc, max(a.id) desc
         """)
-    List<Aprendizado> buscarOrientacoesDigitadas(org.springframework.data.domain.Pageable limite);
+    List<String> buscarOrientacoesDigitadas(org.springframework.data.domain.Pageable limite);
 }
