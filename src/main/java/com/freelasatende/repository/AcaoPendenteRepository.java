@@ -148,6 +148,8 @@ public interface AcaoPendenteRepository extends JpaRepository<AcaoPendente, Long
         @Param("agora") LocalDateTime agora
     );
 
+    long countByPlataformaAndTipoAndStatus(PlataformaFreela plataforma, TipoAcaoPendente tipo, StatusAcaoPendente status);
+
     long countByStatus(StatusAcaoPendente status);
 
     long countByProjetoIdAndStatus(Long projetoId, StatusAcaoPendente status);
@@ -266,7 +268,7 @@ public interface AcaoPendenteRepository extends JpaRepository<AcaoPendente, Long
         + "and a.status = com.freelasatende.model.enums.StatusAcaoPendente.EXECUTADA "
         + "and a.dataAtualizacao between :de and :ate "
         + "and a.payloadJson like '%\"prazoDias\":%' and a.payloadJson not like '%\"prazoDias\":null%' "
-        + "order by a.dataAtualizacao")
+        + "order by a.dataAtualizacao, a.id")
     List<AcaoPendente> buscarLancesParaRevisar(
         @Param("plataforma") PlataformaFreela plataforma,
         @Param("de") LocalDateTime de,

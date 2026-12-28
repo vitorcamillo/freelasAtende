@@ -110,7 +110,8 @@ public class AutoAtendimentoServiceImpl implements AutoAtendimentoService {
             telegramMessageFormatter,
             realWriteEnabled,
             realWriteSimulateEnabled,
-            controleReenvioAlerta
+            controleReenvioAlerta,
+            lance99
         );
     }
 

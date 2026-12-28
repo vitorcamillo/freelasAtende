@@ -113,6 +113,7 @@ class AutoAtendimentoHandlerFactory {
     private final boolean realWriteEnabled;
     private final boolean realWriteSimulateEnabled;
     private final ControleReenvioAlerta controleReenvioAlerta;
+    private final Lance99Service lance99;
 
     AutoAtendimentoFeedbackHandler feedbackHandler(
         AutoAtendimentoAprendizadoHelper aprendizadoHelper,
@@ -252,6 +253,7 @@ class AutoAtendimentoHandlerFactory {
             operationalSafetyPolicy,
             marketplaceAdapterRegistry,
             gerenciadorConexoes,
+            lance99,
             new AutoAtendimentoProjetoHandler.Hooks() {
                 @Override
                 public AcaoPendente criarOuRecuperarAcaoProjeto(

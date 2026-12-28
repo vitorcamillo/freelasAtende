@@ -9,6 +9,8 @@ import com.freelasatende.model.enums.StatusAcaoPendente;
 import com.freelasatende.model.enums.TipoAcaoPendente;
 import com.freelasatende.model.enums.TipoInteracao;
 import com.freelasatende.model.enums.TipoServico;
+import com.freelasatende.policy.OperationalSafetyPolicy;
+import com.freelasatende.scheduler.PollingScheduler;
 import com.freelasatende.repository.AcaoPendenteRepository;
 import com.freelasatende.repository.InteracaoRepository;
 import com.freelasatende.service.interfaceServico.HistoricoService;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Map;
@@ -42,6 +45,8 @@ public class RevisaoLance99Service {
     private final HistoricoService historico;
     private final TelegramService telegram;
     private final ObjectMapper mapper;
+    private final PollingScheduler polling;
+    private final OperationalSafetyPolicy policy;
     /** Sem media ainda: a mesma pagina so e relida depois de 6 h. */
     private final Map<Long, LocalDateTime> conferidas = new ConcurrentHashMap<>();
 
@@ -52,13 +57,18 @@ public class RevisaoLance99Service {
     private int revisaoHoras = 24;
 
     public void revisar(LocalDateTime agora) {
-        if (!escritaReal || !lance99.ativo(FREELAS_99)) {
+        if (!escritaReal || !lance99.ativo(FREELAS_99) || !permiteRevisao()) {
             return;
         }
         conferidas.values().removeIf(em -> !em.isAfter(agora.minusHours(6)));
-        var lote = acoes.buscarLancesParaRevisar(FREELAS_99, agora.minusHours(72),
-            agora.minusHours(revisaoHoras), PageRequest.of(0, 100)).stream()
-            .filter(acao -> !conferidas.containsKey(acao.getId())).limit(20).toList();
+        var lote = new ArrayList<AcaoPendente>(20);
+        for (int pagina = 0; lote.size() < 20; pagina++) {
+            var candidatas = acoes.buscarLancesParaRevisar(FREELAS_99, agora.minusHours(72),
+                agora.minusHours(revisaoHoras), PageRequest.of(pagina, 100));
+            candidatas.stream().filter(acao -> !conferidas.containsKey(acao.getId()))
+                .limit(20 - lote.size()).forEach(lote::add);
+            if (candidatas.size() < 100) break;
+        }
         for (var acao : lote) {
             conferidas.put(acao.getId(), agora);
             try {
@@ -71,6 +81,11 @@ public class RevisaoLance99Service {
                 }
             }
         }
+    }
+
+    private boolean permiteRevisao() {
+        var modo = polling.getModoAtual();
+        return modo != null && policy.allowsAutomaticClientSend(modo, escritaReal, false);
     }
 
     private void revisarAcao(AcaoPendente acao, LocalDateTime agora) throws Exception {
@@ -102,11 +117,11 @@ public class RevisaoLance99Service {
 
         var novo = CalculadoraLance.calcular(tipo, media, null, tabela.precoAtual(tipo), BigDecimal.valueOf(50)).valor();
         // A reivindicacao fica gravada mesmo se o envio perder a confirmacao.
-        if (acoes.reivindicarRevisaoDoLance(acao.getId(), agora) != 1
+        if (!permiteRevisao() || acoes.reivindicarRevisaoDoLance(acao.getId(), agora) != 1
             || novo.subtract(atual).abs().compareTo(atual.multiply(new BigDecimal("0.02"))) < 0) {
             return;
         }
-        var proposta = Proposta.builder().projetoId(projeto.getId()).valorProposto(novo).mediaMercado(media)
+        var proposta = Proposta.builder().projetoId(projeto.getId()).ofertaOriginal(atual).valorProposto(novo).mediaMercado(media)
             .prazoDias(payload.getPrazoDias()).tipoServico(tipo).mensagem(payload.getMensagem()).build();
         try {
             if (adapter.melhorarProposta(projeto, proposta) == null) {

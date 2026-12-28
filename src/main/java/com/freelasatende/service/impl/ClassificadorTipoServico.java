@@ -47,10 +47,20 @@ final class ClassificadorTipoServico {
             // "Criar app para rastrear bugs" nao e ajuste: na duvida, o operador decide o preco.
             return CRIACAO.matcher(normalizado).find() ? Optional.empty() : Optional.of(TipoServico.AJUSTE);
         }
-        if (APLICATIVO.matcher(normalizado).find()) return Optional.of(TipoServico.APLICATIVO);
-        if (AUTOMACAO.matcher(normalizado).find()) return Optional.of(TipoServico.AUTOMACAO);
-        if (SISTEMA.matcher(normalizado).find()) return Optional.of(TipoServico.SISTEMA);
-        if (SITE.matcher(normalizado).find()) return Optional.of(TipoServico.SITE);
-        return Optional.empty();
+        TipoServico tipo = null;
+        if (APLICATIVO.matcher(normalizado).find()) tipo = TipoServico.APLICATIVO;
+        if (AUTOMACAO.matcher(normalizado).find()) {
+            if (tipo != null) return Optional.empty();
+            tipo = TipoServico.AUTOMACAO;
+        }
+        if (SISTEMA.matcher(normalizado).find()) {
+            if (tipo != null) return Optional.empty();
+            tipo = TipoServico.SISTEMA;
+        }
+        if (SITE.matcher(normalizado).find()) {
+            if (tipo != null) return Optional.empty();
+            tipo = TipoServico.SITE;
+        }
+        return Optional.ofNullable(tipo);
     }
 }

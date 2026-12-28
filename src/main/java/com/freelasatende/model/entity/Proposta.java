@@ -52,6 +52,9 @@ public class Proposta {
     private Integer prazoDias;
 
     @Transient
+    private BigDecimal ofertaOriginal;
+
+    @Transient
     private boolean exigeAprovacao;
 
     @Transient

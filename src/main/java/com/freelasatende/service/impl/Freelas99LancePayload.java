@@ -1,5 +1,6 @@
 package com.freelasatende.service.impl;
 
+import com.freelasatende.model.dto.PaginaLance;
 import com.freelasatende.model.entity.Projeto;
 import com.freelasatende.model.entity.Proposta;
 
@@ -10,6 +11,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+
+import static com.freelasatende.model.enums.PlataformaFreela.FREELAS_99;
+import static com.freelasatende.service.impl.MarketplaceAdapterErrorType.OPERACAO_INDISPONIVEL;
 
 final class Freelas99LancePayload {
 
@@ -23,6 +27,18 @@ final class Freelas99LancePayload {
             StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
         return texto.contains("padraosuspeito") || texto.contains("padrao suspeito")
             || texto.contains("padrão suspeito");
+    }
+
+    static void validarOferta(PaginaLance pagina, Proposta proposta, boolean nova) {
+        if (pagina.temProposta() == nova) {
+            throw new MarketplaceAdapterException(FREELAS_99, OPERACAO_INDISPONIVEL,
+                nova ? "Ja existe lance neste projeto" : "Lance nao encontrado para melhorar");
+        }
+        if (!nova && (pagina.ofertaAtual() == null || proposta.getOfertaOriginal() == null
+            || pagina.ofertaAtual().compareTo(proposta.getOfertaOriginal()) != 0)) {
+            throw new MarketplaceAdapterException(FREELAS_99, OPERACAO_INDISPONIVEL,
+                "Oferta original alterada ou indisponivel");
+        }
     }
 
     static Map<String, Object> montar(Projeto projeto, Proposta proposta, int prazoDias, boolean nova) {

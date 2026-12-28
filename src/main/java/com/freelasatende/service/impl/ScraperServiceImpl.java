@@ -250,10 +250,8 @@ public class ScraperServiceImpl implements ScraperService {
 
     private Proposta enviarLance(Projeto projeto, Proposta proposta, boolean nova) {
         if (projeto == null || projeto.getId() == null || proposta == null) return null;
-        if (lerPaginaLance(projeto).temProposta() == nova) {
-            throw new MarketplaceAdapterException(FREELAS_99, OPERACAO_INDISPONIVEL,
-                nova ? "Ja existe lance neste projeto" : "Lance nao encontrado para melhorar");
-        }
+        var pagina = lerPaginaLance(projeto);
+        Freelas99LancePayload.validarOferta(pagina, proposta, nova);
         boolean post = false;
         try {
             String url = urlBase() + "/services/project/" + (nova ? "enviarProposta" : "melhorarProposta");
@@ -271,7 +269,7 @@ public class ScraperServiceImpl implements ScraperService {
                     response != null ? response.statusCode() : null);
                 return null;
             }
-            if (nova && !lanceApareceNaPagina(projeto)) {
+            if (!lanceApareceNaPagina(projeto, nova ? null : proposta.getValorProposto())) {
                 throw FalhaDePost.incerto(FREELAS_99);
             }
 
@@ -287,9 +285,11 @@ public class ScraperServiceImpl implements ScraperService {
     }
 
     /** O site pode responder 200 sem registrar o lance; so a pagina prova. Sem conseguir ler, fica incerto. */
-    private boolean lanceApareceNaPagina(Projeto projeto) {
+    private boolean lanceApareceNaPagina(Projeto projeto, java.math.BigDecimal esperado) {
         try {
-            return lerPaginaLance(projeto).temProposta();
+            var pagina = lerPaginaLance(projeto);
+            return pagina.temProposta() && (esperado == null || pagina.ofertaAtual() != null
+                && pagina.ofertaAtual().compareTo(esperado.setScale(2, java.math.RoundingMode.HALF_UP)) == 0);
         } catch (RuntimeException e) {
             log.warn("Lance do projeto {} enviado, mas a pagina nao pode ser conferida", projeto.getId());
             return false;

@@ -12,6 +12,8 @@ class CalculadoraLanceTest {
 
     @ParameterizedTest
     @CsvSource({
+        "AUTOMACAO,500,,,600.00,media menos 10% (elevado ao piso)",
+        "APLICATIVO,,2500,,3000.00,tabela (elevado ao piso)",
         "SISTEMA,1509.97,,,2000.00,media menos 10% (elevado ao piso)",
         "SITE,1509.97,1800,,1358.97,media menos 10%",
         "SITE,1000.05,,,900.05,media menos 10%",

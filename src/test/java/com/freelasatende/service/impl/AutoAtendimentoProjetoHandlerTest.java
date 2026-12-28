@@ -36,6 +36,7 @@ import static org.mockito.Mockito.when;
 
 class AutoAtendimentoProjetoHandlerTest {
 
+    private final Lance99Service lance99 = mock(Lance99Service.class);
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final AcaoPendenteRepository acaoPendenteRepository = RepositorioDeAcoesMock.semDisputa();
     private final ProjetoRepository projetoRepository = mock(ProjetoRepository.class);
@@ -43,17 +44,19 @@ class AutoAtendimentoProjetoHandlerTest {
     private final AutoAtendimentoProjetoHandler.Hooks hooks = mock(AutoAtendimentoProjetoHandler.Hooks.class);
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
-    void lance99RespeitaAprovacaoComEscritaReal(boolean aprovar) throws Exception {
+    @org.junit.jupiter.params.provider.CsvSource({"REGULAR,true,true,true", "REGULAR,false,true,false",
+        "ENSINAMENTO,false,true,true", "REGULAR,false,false,true"})
+    void aprovaLance99(ModoSistema modo, boolean exige, boolean reserva, boolean aprovar) throws Exception {
+        when(lance99.temReservaParaEnvio()).thenReturn(reserva);
         var plataforma = PlataformaFreela.FREELAS_99;
         var projeto = projeto(plataforma, 90L, "Site");
         var proposta = Proposta.builder().valorProposto(new BigDecimal("900")).mensagem("Entrega do site")
-            .prazoDias(7).exigeAprovacao(aprovar).origemValor("tabela SITE").build();
+            .prazoDias(7).exigeAprovacao(exige).origemValor("tabela SITE").build();
         var acao = AcaoPendente.builder().plataforma(plataforma).projetoId(projeto.getId())
             .tipo(TipoAcaoPendente.ENVIAR_PROPOSTA).status(StatusAcaoPendente.PENDENTE).build();
         when(hooks.criarOuRecuperarAcaoProjeto(eq(projeto), eq(TipoAcaoPendente.ENVIAR_PROPOSTA),
             argThat(r -> r.contains("tabela SITE | Prazo: 7 dias")), any(), any(), any())).thenReturn(acao);
-        handler(plataforma, true, false).tratarProposta(projeto, proposta, ModoSistema.REGULAR);
+        handler(plataforma, true, false).tratarProposta(projeto, proposta, modo);
         verify(hooks, never()).temMargemParaGastarConexao(any());
         verify(hooks, org.mockito.Mockito.times(aprovar ? 1 : 0)).notificarAcaoPendente(acao);
         verify(hooks, org.mockito.Mockito.times(aprovar ? 0 : 1)).executarAcao(acao);
@@ -483,7 +486,7 @@ class AutoAtendimentoProjetoHandlerTest {
 
         return new AutoAtendimentoProjetoHandler(objectMapper, acaoPendenteRepository, projetoRepository,
             new OperationalSafetyPolicy(), new MarketplaceAdapterRegistry(List.of(adapter), plataforma.key()),
-            gerenciadorConexoes, hooks, realWriteEnabled, simulateEnabled);
+            gerenciadorConexoes, lance99, hooks, realWriteEnabled, simulateEnabled);
     }
 
     private Projeto projeto(PlataformaFreela plataforma, Long idExterno, String titulo) {

@@ -37,6 +37,7 @@ class AutoAtendimentoProjetoHandler {
     private final AcaoPendenteRepository acaoPendenteRepository;
     private final ProjetoRepository projetoRepository;
     private final Hooks hooks;
+    private final Lance99Service lance99;
     private final AutoAtendimentoProjetoAbordagemInicial abordagemInicial;
     private final OperationalSafetyPolicy operationalSafetyPolicy;
     private final boolean realWriteEnabled;
@@ -49,6 +50,7 @@ class AutoAtendimentoProjetoHandler {
         OperationalSafetyPolicy operationalSafetyPolicy,
         MarketplaceAdapterRegistry marketplaceAdapterRegistry,
         GerenciadorConexoesService gerenciadorConexoes,
+        Lance99Service lance99,
         Hooks hooks,
         boolean realWriteEnabled,
         boolean realWriteSimulateEnabled
@@ -57,18 +59,13 @@ class AutoAtendimentoProjetoHandler {
         this.acaoPendenteRepository = acaoPendenteRepository;
         this.projetoRepository = projetoRepository;
         this.hooks = hooks;
+        this.lance99 = lance99;
         this.operationalSafetyPolicy = operationalSafetyPolicy;
         this.realWriteEnabled = realWriteEnabled;
         this.realWriteSimulateEnabled = realWriteSimulateEnabled;
         this.abordagemInicial = new AutoAtendimentoProjetoAbordagemInicial(
-            acaoPendenteRepository,
-            projetoRepository,
-            operationalSafetyPolicy,
-            marketplaceAdapterRegistry,
-            gerenciadorConexoes,
-            hooks,
-            realWriteEnabled,
-            realWriteSimulateEnabled
+            acaoPendenteRepository, projetoRepository, operationalSafetyPolicy, marketplaceAdapterRegistry,
+            gerenciadorConexoes, hooks, realWriteEnabled, realWriteSimulateEnabled
         );
     }
 
@@ -102,15 +99,10 @@ class AutoAtendimentoProjetoHandler {
                 .projetoIdExterno(PlataformaProjetoHelper.idExternoOuId(projeto))
                 .tituloProjeto(projeto.getTitulo())
                 .urlProjeto(projeto.getUrlProjeto())
-                .valorProposto(proposta.getValorProposto())
-                .valorMinimo(proposta.getValorMinimo())
-                .mediaMercado(proposta.getMediaMercado())
-                .prazoDias(proposta.getPrazoDias())
-                .tipoServico(proposta.getTipoServico())
-                .origemValor(origemValor)
-                .contextoProjeto(formatarContextoProjeto(projeto))
-                .mensagem(proposta.getMensagem())
-                .nivelAutonomia(NivelAutonomia.RASCUNHA)
+                .valorProposto(proposta.getValorProposto()).valorMinimo(proposta.getValorMinimo())
+                .mediaMercado(proposta.getMediaMercado()).prazoDias(proposta.getPrazoDias())
+                .tipoServico(proposta.getTipoServico()).origemValor(origemValor)
+                .contextoProjeto(formatarContextoProjeto(projeto)).mensagem(proposta.getMensagem()).nivelAutonomia(NivelAutonomia.RASCUNHA)
                 .entendimentoIa("Projeto dentro do escopo conhecido; IA preparou proposta, mas depende da sua aprovacao.")
                 .informacoesConfirmadas(DecisaoContextoFormatter.informacoesConfirmadasProjeto(projeto, origemValor))
                 .informacoesPendentes(DecisaoContextoFormatter.informacoesPendentesProjeto(projeto, List.of(), origemValor))
@@ -130,10 +122,18 @@ class AutoAtendimentoProjetoHandler {
             return;
         }
 
-        if (!proposta.isExigeAprovacao() && operationalSafetyPolicy.clientWritePathEnabled(realWriteEnabled, realWriteSimulateEnabled)) {
+        if (!proposta.isExigeAprovacao()
+            && operationalSafetyPolicy.allowsAutomaticClientSend(modo, realWriteEnabled, realWriteSimulateEnabled)) {
             if (!GravacaoAcaoPendente.transicao(
                 acaoPendenteRepository, acao, StatusAcaoPendente.PENDENTE, StatusAcaoPendente.APROVADA)) {
                 log.info("Proposta do projeto {} ja decidida por outra execucao; envio automatico cancelado", projeto.getId());
+                return;
+            }
+            if (lance && realWriteEnabled && (lance99 == null || !lance99.temReservaParaEnvio())) {
+                if (GravacaoAcaoPendente.transicao(acaoPendenteRepository, acao,
+                    StatusAcaoPendente.APROVADA, StatusAcaoPendente.PENDENTE)) {
+                    aguardarAprovacao(projeto, acao, modo, true, false);
+                }
                 return;
             }
             try {
@@ -160,6 +160,11 @@ class AutoAtendimentoProjetoHandler {
             return;
         }
 
+        aguardarAprovacao(projeto, acao, modo, lance, temMargem);
+    }
+
+    private void aguardarAprovacao(Projeto projeto, AcaoPendente acao, ModoSistema modo,
+                                   boolean lance, boolean temMargem) {
         projeto.setStatus(StatusProjeto.EM_ANALISE);
         if (lance && acao.getStatus() == StatusAcaoPendente.PENDENTE) {
             projeto.setFoiProcessado(true);

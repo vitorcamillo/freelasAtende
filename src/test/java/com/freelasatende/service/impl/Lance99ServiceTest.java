@@ -76,6 +76,16 @@ class Lance99ServiceTest {
     }
 
     @Test
+    void revalidaEstoqueContandoReservasDeOutrasInstancias() {
+        when(acoes.countByPlataformaAndTipoAndStatus(FREELAS_99, TipoAcaoPendente.ENVIAR_PROPOSTA,
+            StatusAcaoPendente.APROVADA)).thenReturn(2L, 1L);
+        assertFalse(service.temReservaParaEnvio());
+        assertTrue(service.temReservaParaEnvio());
+        when(adapter.obterConexoesDisponiveis()).thenReturn(ConexoesDisponiveis.builder().total(50).build());
+        assertFalse(service.temReservaParaEnvio());
+    }
+
+    @Test
     void limitesEFalhaDeConsulta() {
         when(acoes.contarLancesExecutados(FREELAS_99)).thenReturn(19L, 20L);
         assertTrue(service.exigeAprovacao(SITE));

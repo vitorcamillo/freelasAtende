@@ -23,6 +23,10 @@ class ScraperServiceImplLanceTest {
     private static final String NOVO = "<div class='bid'><button id='btnConcluirEnvioProposta'></button></div>";
     private static final String EXISTENTE = "<div class='bid'><h2 class='title'>Melhorar proposta</h2>"
         + "<button id='btnConcluirEnvioProposta'></button></div>";
+    private static String oferta(String valor) {
+        return EXISTENTE.replace("<button", "<input id='oferta' value='" + valor + "'><button");
+    }
+
     private final ObjectMapper mapper = new ObjectMapper();
     private final ScraperHttpClient http = mock(ScraperHttpClient.class);
     private final ScraperServiceImpl scraper = new ScraperServiceImpl(null, new FreelasConfig(), mapper);
@@ -84,7 +88,8 @@ class ScraperServiceImplLanceTest {
 
     @Test
     void melhoraComPrazoPadrao() throws Exception {
-        pagina(EXISTENTE);
+        proposta.setOfertaOriginal(new BigDecimal("400"));
+        when(http.get(any(), any())).thenReturn(oferta("400,00"), oferta("366,67"));
         resposta("");
         proposta.setPrazoDias(null);
         assertSame(proposta, scraper.melhorarProposta(projeto, proposta));
@@ -100,6 +105,25 @@ class ScraperServiceImplLanceTest {
         assertEquals(OPERACAO_INDISPONIVEL, assertThrows(MarketplaceAdapterException.class,
             () -> scraper.enviarProposta(projeto, proposta)).getType());
         verify(http, never()).postJson(any(), any(), any());
+    }
+
+    @Test
+    void naoSobrescreveAlteracaoManual() throws Exception {
+        proposta.setOfertaOriginal(new BigDecimal("400"));
+        pagina(oferta("450,00"));
+        assertEquals(OPERACAO_INDISPONIVEL, assertThrows(MarketplaceAdapterException.class,
+            () -> scraper.melhorarProposta(projeto, proposta)).getType());
+        verify(http, never()).postJson(any(), any(), any());
+    }
+
+    @Test
+    void melhoriaSemAlteracaoFicaIncerta() throws Exception {
+        proposta.setOfertaOriginal(new BigDecimal("400"));
+        pagina(oferta("400,00"));
+        resposta("");
+        assertEquals(ENVIO_INCERTO, assertThrows(MarketplaceAdapterException.class,
+            () -> scraper.melhorarProposta(projeto, proposta)).getType());
+        corpoUnico("melhorarProposta");
     }
 
     @Test

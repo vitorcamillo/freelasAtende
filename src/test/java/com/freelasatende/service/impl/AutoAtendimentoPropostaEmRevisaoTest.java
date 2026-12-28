@@ -54,7 +54,7 @@ class AutoAtendimentoPropostaEmRevisaoTest {
             .plataforma(PlataformaFreela.UPWORK).titulo("API Java").urlProjeto("https://example.local/job/77").build();
         handler = new AutoAtendimentoProjetoHandler(new ObjectMapper(), acoes, projetos, new OperationalSafetyPolicy(),
             new MarketplaceAdapterRegistry(List.of(adapter), PlataformaFreela.UPWORK.key()),
-            mock(GerenciadorConexoesService.class), hooks, true, false);
+            mock(GerenciadorConexoesService.class), null, hooks, true, false);
     }
 
     @Test

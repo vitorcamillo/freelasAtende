@@ -67,6 +67,21 @@ public class Lance99Service {
             .origemValor(origem).exigeAprovacao(exigeAprovacao(tipo)).build();
     }
 
+    // A transicao para APROVADA ja foi confirmada no banco. Contar antes do GET
+    // inclui a propria reserva e os envios de outras instancias ainda em curso.
+    boolean temReservaParaEnvio() {
+        try {
+            long emEnvio = acoes.countByPlataformaAndTipoAndStatus(FREELAS_99,
+                TipoAcaoPendente.ENVIAR_PROPOSTA, StatusAcaoPendente.APROVADA);
+            var estoque = registry.para(FREELAS_99).obterConexoesDisponiveis();
+            return emEnvio > 0 && estoque != null && estoque.getTotal() != null
+                && estoque.getTotal() - emEnvio >= reservaConexoes;
+        } catch (RuntimeException e) {
+            log.warn("Falha ao revalidar reserva do lance: {}", e.getClass().getSimpleName());
+            return false;
+        }
+    }
+
     public boolean exigeAprovacao(TipoServico tipo) {
         try {
             if (tipo == null || acoes.contarLancesExecutados(FREELAS_99) < aprovacoesIniciais) {

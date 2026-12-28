@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.freelasatende.model.dto.PaginaLance;
 import com.freelasatende.model.entity.AcaoPendente;
 import com.freelasatende.model.entity.Proposta;
+import com.freelasatende.model.enums.ModoSistema;
+import com.freelasatende.policy.OperationalSafetyPolicy;
+import com.freelasatende.scheduler.PollingScheduler;
 import com.freelasatende.repository.AcaoPendenteRepository;
 import com.freelasatende.repository.InteracaoRepository;
 import com.freelasatende.service.interfaceServico.HistoricoService;
@@ -36,12 +39,14 @@ class RevisaoLance99ServiceTest {
     private final HistoricoService historico = mock(HistoricoService.class);
     private final TelegramService telegram = mock(TelegramService.class);
     private final ObjectMapper mapper = new ObjectMapper();
+    private final PollingScheduler polling = mock(PollingScheduler.class);
     private final RevisaoLance99Service service = new RevisaoLance99Service(lance, acoes, interacoes,
-        registry, tabela, historico, telegram, mapper);
+        registry, tabela, historico, telegram, mapper, polling, new OperationalSafetyPolicy());
 
     @BeforeEach
     void preparar() throws Exception {
         ReflectionTestUtils.setField(service, "escritaReal", true);
+        when(polling.getModoAtual()).thenReturn(ModoSistema.REGULAR);
         when(lance.ativo(FREELAS_99)).thenReturn(true);
         when(registry.para(FREELAS_99)).thenReturn(adapter);
         when(acoes.reivindicarRevisaoDoLance(anyLong(), eq(agora))).thenReturn(1);
@@ -74,6 +79,26 @@ class RevisaoLance99ServiceTest {
     }
 
     @Test
+    void ensinamentoImpedeRevisaoAutomatica() {
+        when(polling.getModoAtual()).thenReturn(ModoSistema.ENSINAMENTO);
+        service.revisar(agora);
+        verifyNoInteractions(acoes, adapter);
+    }
+
+    @Test
+    void avancaParaSegundaPaginaQuandoPrimeiraJaConferida() throws Exception {
+        pagina(null, "900");
+        var primeira = new AcaoPendente[100];
+        for (int i = 0; i < primeira.length; i++) primeira[i] = acao(i + 1L, null);
+        lote(primeira);
+        var ultima = acao(101L, null);
+        when(acoes.buscarLancesParaRevisar(FREELAS_99, agora.minusHours(72), agora.minusHours(24),
+            PageRequest.of(1, 100))).thenReturn(List.of(ultima));
+        for (int i = 0; i < 6; i++) service.revisar(agora);
+        verify(adapter).lerPaginaLance(argThat(p -> p.getId().equals(101L)));
+    }
+
+    @Test
     void semMediaPodeTentarNovamente() {
         pagina(null, "900");
         service.revisar(agora);
@@ -103,6 +128,7 @@ class RevisaoLance99ServiceTest {
             && p.getId().equals(1L) && p.getIdExterno().equals(1L) && "/loja".equals(p.getUrlProjeto())),
             proposta.capture());
         var enviada = proposta.getValue();
+        assertEquals(new BigDecimal("900"), enviada.getOfertaOriginal());
         assertEquals(new BigDecimal("820.00"), enviada.getValorProposto());
         assertEquals(new BigDecimal("911.11"), enviada.getMediaMercado());
         assertEquals(SITE, enviada.getTipoServico());
