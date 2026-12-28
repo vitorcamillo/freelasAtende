@@ -106,4 +106,15 @@ public interface MensagemClienteRegistroRepository extends JpaRepository<Mensage
         Long conversaId,
         StatusMensagemCliente status
     );
+
+    @org.springframework.data.jpa.repository.Query("""
+        select m.textoPreview from MensagemClienteRegistro m
+        where m.plataforma = ?1 and (m.conversaId = ?2 or m.projetoId = ?3) and m.status in ?4
+        """)
+    List<String> buscarPreviews(PlataformaFreela plataforma, Long conversaId, Long projetoId,
+                                Collection<StatusMensagemCliente> statuses);
+
+    @org.springframework.data.jpa.repository.Query(
+        "select min(m.data) from MensagemClienteRegistro m where m.plataforma = ?1")
+    java.time.LocalDateTime buscarInicioDosRegistros(PlataformaFreela plataforma);
 }

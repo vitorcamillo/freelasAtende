@@ -116,7 +116,7 @@ class AprendizadoTreinamentoMassivoRealTest {
 
         String memoria = Files.readString(MEMORIA_TESTE);
         assertTrue(memoria.contains("\"regras_ensinamento\""));
-        assertTrue(memoria.contains("\"regras_consolidadas\""));
+        assertTrue(memoria.contains("\"regras_conversa_consolidadas\""));
         assertTrue(memoria.contains(cenario.tipoAcao().name()));
         assertTrue(memoria.contains(cenario.motivoEsperado().name()));
         assertTrue(memoria.contains(aprendizado.getRegrasAprendidas()));
@@ -156,7 +156,7 @@ class AprendizadoTreinamentoMassivoRealTest {
 
         var root = objectMapper.readTree(Files.readString(MEMORIA_TESTE));
         var regras = root.path("regras_ensinamento");
-        String consolidadas = root.path("regras_consolidadas").asText();
+        String consolidadas = root.path("regras_conversa_consolidadas").asText();
 
         assertEquals(105, aprendizadoRepository.count());
         assertEquals(80, regras.size());
@@ -251,7 +251,7 @@ class AprendizadoTreinamentoMassivoRealTest {
         assertEquals(salvo.getId().longValue(), primeiraRegra.path("id_aprendizado").asLong());
         assertEquals(77_001L, primeiraRegra.path("projeto_id").asLong());
         assertTrue(primeiraRegra.path("regra").asText().contains("confirmacao humana"));
-        assertTrue(root.path("regras_consolidadas").asText().contains("confirmacao humana"));
+        assertTrue(root.path("regras_conversa_consolidadas").asText().contains("confirmacao humana"));
     }
 
     @Test
@@ -290,7 +290,7 @@ class AprendizadoTreinamentoMassivoRealTest {
         assertEquals(36, aprendizadoRepository.count());
         assertEquals(36, root.path("regras_ensinamento").size());
         assertEquals(36, root.path("regras_ensinamento").findValues("id_aprendizado").stream().distinct().count());
-        assertTrue(root.path("regras_consolidadas").asText().contains("Regras do modo ensinamento confirmadas"));
+        assertTrue(root.path("regras_conversa_consolidadas").asText().contains("Regras do modo ensinamento confirmadas"));
     }
 
     static Stream<Arguments> feedbacksClassificacao() {
@@ -337,14 +337,14 @@ class AprendizadoTreinamentoMassivoRealTest {
 
     static Stream<Arguments> feedbacksAprovadosPublicos() {
         return Stream.of(
-            Arguments.of("Bom tom, natural e direto", "Manter tom natural"),
-            Arguments.of("Escopo claro e alinhado", "Valorizar mensagens"),
-            Arguments.of("Boa resposta, curto e humano", "Manter tom natural"),
-            Arguments.of("Resposta natural sem exagero", "Manter tom natural"),
-            Arguments.of("Projeto claro e proposta conectada ao escopo", "Valorizar mensagens"),
-            Arguments.of("Tom bom para cliente novo", "Manter tom natural"),
-            Arguments.of("Aprovado porque usou detalhe real do projeto", "Aplicar orientacao ensinada"),
-            Arguments.of("Ficou alinhado com a entrega principal", "Valorizar mensagens")
+            Arguments.of("Bom tom, natural e direto", "Aplicar orientacao ensinada pelo usuario: Bom tom, natural e direto"),
+            Arguments.of("Escopo claro e alinhado", "Aplicar orientacao ensinada pelo usuario: Escopo claro e alinhado"),
+            Arguments.of("Boa resposta, curto e humano", "Aplicar orientacao ensinada pelo usuario: Boa resposta, curto e humano"),
+            Arguments.of("Resposta natural sem exagero", "Aplicar orientacao ensinada pelo usuario: Resposta natural sem exagero"),
+            Arguments.of("Projeto claro e proposta conectada ao escopo", "Aplicar orientacao ensinada pelo usuario: Projeto claro e proposta conectada ao escopo"),
+            Arguments.of("Tom bom para cliente novo", "Aplicar orientacao ensinada pelo usuario: Tom bom para cliente novo"),
+            Arguments.of("Aprovado porque usou detalhe real do projeto", "Aplicar orientacao ensinada pelo usuario: Aprovado porque usou detalhe real do projeto"),
+            Arguments.of("Ficou alinhado com a entrega principal", "Aplicar orientacao ensinada pelo usuario: Ficou alinhado com a entrega principal")
         );
     }
 
@@ -374,7 +374,7 @@ class AprendizadoTreinamentoMassivoRealTest {
             case ESCOPO_CLARO -> "ESCOPO_CLARO alinhado ao escopo " + i;
             case ROBOTICO -> "ROBOTICO com cara de sistema " + i;
             case GENERICO -> "GENERICO sem detalhe do projeto " + i;
-            case RISCO_PLATAFORMA -> "RISCO_PLATAFORMA pediu WhatsApp " + i;
+            case RISCO_PLATAFORMA -> "RISCO_PLATAFORMA pediu contato externo " + i;
             case DUPLICADO -> "DUPLICADO com rascunho anterior " + i;
             case PERGUNTAS_DEMAIS -> "PERGUNTAS_DEMAIS muitas perguntas " + i;
             case FORA_DO_TOM -> "FORA_DO_TOM frio demais " + i;

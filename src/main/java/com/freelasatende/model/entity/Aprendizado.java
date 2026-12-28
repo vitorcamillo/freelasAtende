@@ -28,6 +28,9 @@ public class Aprendizado {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "chave_origem", length = 160, unique = true)
+    private String chaveOrigem;
+
     @Column(name = "data", nullable = false)
     private LocalDateTime data;
 

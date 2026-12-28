@@ -10,18 +10,29 @@ import java.nio.file.Paths;
 
 @Slf4j
 @Component
+@lombok.RequiredArgsConstructor
 class ManualVozLoader {
 
     private static final String ARQUIVO_MANUAL_VOZ = "data/manual-voz-freelancer.md";
-    private static final String ARQUIVO_MANUAL_VOZ_WHATSAPP = "data/manual-voz-whatsapp.md";
     private static final int LIMITE_POR_ARQUIVO = 3000;
     private static final int LIMITE_TOTAL = 6000;
+
+    private final ExemplosAprendidosService exemplos;
+
+    @org.springframework.beans.factory.annotation.Value("${ia.manual-voz-whatsapp:data/manual-voz-whatsapp.md}")
+    private String arquivoWhatsapp = "data/manual-voz-whatsapp.md";
+
+    String carregar(AvaliadorIaMemoriaHelper.ContextoUso uso, String referencia) {
+        String manual = carregar();
+        String bloco = exemplos.formatar(uso, referencia);
+        return bloco.isEmpty() ? manual : manual + "\n\n" + bloco;
+    }
 
     String carregar() {
         try {
             StringBuilder manual = new StringBuilder();
             adicionarManualVoz(manual, ARQUIVO_MANUAL_VOZ);
-            adicionarManualVoz(manual, ARQUIVO_MANUAL_VOZ_WHATSAPP);
+            adicionarManualVoz(manual, arquivoWhatsapp);
             String texto = manual.toString().trim();
             if (!texto.isBlank()) {
                 return texto.substring(0, Math.min(LIMITE_TOTAL, texto.length()));

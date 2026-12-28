@@ -84,6 +84,8 @@ class AutoAtendimentoConversaHandler {
 
         MarketplaceAdapter adapter = marketplaceAdapterRegistry.para(plataforma);
         List<MensagemConversa> mensagens = adapter.listarMensagensConversa(conversa.getIdConversa());
+        try { hooks.aprenderConversa(conversa, mensagens); }
+        catch (Exception e) { log.warn("Aprendizado indisponivel durante atendimento"); }
         // Antes de qualquer filtro: o aviso de liberacao de contato chega como
         // mensagem de sistema e seria descartado por mensagemClienteAcionavel.
         ContatoLiberadoNotificador.notificar(
@@ -281,9 +283,7 @@ class AutoAtendimentoConversaHandler {
                 conversaId,
                 TipoAcaoPendente.RESPONDER_CONVERSA,
                 StatusAcaoPendente.PENDENTE
-            )
-            .map(Optional::of)
-            .orElse(Optional.empty());
+            );
     }
 
     private MensagemConversa ultimaMensagemVisivel(List<MensagemConversa> mensagens) {
@@ -461,6 +461,7 @@ class AutoAtendimentoConversaHandler {
     }
 
     interface Hooks {
+        default void aprenderConversa(ConversaResumo conversa, List<MensagemConversa> mensagens) {}
         AcaoPendente criarOuRecuperarAcaoConversa(
             ConversaResumo conversa,
             String resumo,

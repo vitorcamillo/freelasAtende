@@ -57,6 +57,8 @@ class DatabaseSchemaInitializer implements ApplicationRunner {
             "ALTER TABLE acoes_pendentes ADD COLUMN lance_revisado_em DATETIME(6) NULL");
         adicionarColunaSeAusente(db, "propostas", "prazo_dias",
             "ALTER TABLE propostas ADD COLUMN prazo_dias INT NULL");
+        adicionarColunaSeAusente(db, "aprendizados", "chave_origem",
+            "ALTER TABLE aprendizados ADD COLUMN chave_origem VARCHAR(160) NULL UNIQUE");
         db.execute("""
             CREATE TABLE IF NOT EXISTS medias_lance (
                 id BIGINT AUTO_INCREMENT PRIMARY KEY,

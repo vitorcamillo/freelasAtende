@@ -57,6 +57,21 @@ import static org.mockito.Mockito.*;
 @ActiveProfiles("test")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TelegramCommandHandlerTest extends TelegramCommandHandlerTestSupport {
+    @Test
+    void apenasChatAutorizadoEncaminhaDocumentoParaDownload() throws Exception {
+        var lote = objectMapper.createObjectNode();
+        var updates = lote.putArray("result");
+        for (String chat : List.of("outro", telegramConfig.getChatId())) {
+            var mensagem = updates.addObject().put("update_id", updates.size() + 20).putObject("message");
+            mensagem.putObject("chat").put("id", chat);
+            mensagem.put("caption", "eu: Lua").putObject("document").put("file_id", "doc" + updates.size());
+        }
+        when(telegramService.obterUpdates(anyLong())).thenReturn(lote);
+        handler.verificarComandos();
+        verify(documentos).processarDocumento(updates.get(1).path("message").path("document"), "eu: Lua");
+        verifyNoMoreInteractions(documentos);
+    }
+
 
     @Test
     @DisplayName("Deve processar comando /status com informações reais")

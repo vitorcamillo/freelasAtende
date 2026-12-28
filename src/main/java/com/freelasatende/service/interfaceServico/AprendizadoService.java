@@ -1,5 +1,7 @@
 package com.freelasatende.service.interfaceServico;
 
+import com.freelasatende.model.dto.ConversaResumo;
+import com.freelasatende.model.dto.MensagemConversa;
 import com.freelasatende.model.entity.Aprendizado;
 import com.freelasatende.model.enums.ModoSistema;
 import com.freelasatende.model.enums.MotivoAprendizado;
@@ -12,6 +14,8 @@ import java.util.Map;
  * Interface para serviço de aprendizado contínuo.
  */
 public interface AprendizadoService {
+
+    default void aprenderConversa(ConversaResumo conversa, List<MensagemConversa> mensagens) {}
 
     /**
      * Salva um novo aprendizado.

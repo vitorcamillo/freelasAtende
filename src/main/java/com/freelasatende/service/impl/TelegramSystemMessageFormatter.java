@@ -84,6 +84,7 @@ final class TelegramSystemMessageFormatter {
             "Texto normal: conversa comigo.\n" +
             "Decisão de pendência: botão.\n" +
             "Ensinar: botão Ensinar, depois mensagem normal.\n" +
+            "Envie a conversa exportada do WhatsApp (sem mídia) com o seu nome na legenda.\n" +
             "Reescrever: botão Reescrever, depois mensagem normal.\n" +
             "Aprovar, recusar, focar e abrir ação: botões da própria pendência.\n\n" +
             "Comandos ficam só como atalho legado e emergência operacional.";

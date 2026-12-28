@@ -233,7 +233,7 @@ public class AvaliadorIaServiceImpl implements AvaliadorIaService {
             String prompt = AvaliadorIaPromptFactory.gerarTextoProposta(
                 projeto,
                 valorStr,
-                carregarManualVoz(),
+                manualVozLoader.carregar(AvaliadorIaMemoriaHelper.ContextoUso.PROPOSTA, projeto.getTitulo() + " " + projeto.getDescricao()),
                 contextoAprendido
             );
 
@@ -267,7 +267,7 @@ public class AvaliadorIaServiceImpl implements AvaliadorIaService {
                 historicoConversa,
                 contextoAprendido,
                 ultimaMensagemCliente,
-                carregarManualVoz()
+                manualVozLoader.carregar(AvaliadorIaMemoriaHelper.ContextoUso.CONVERSA, (projeto == null ? "" : projeto.getTitulo()) + " " + ultimaMensagemCliente)
             );
 
             return AvaliadorIaRespostaConversaHelper.gerarRespostaValida(
@@ -308,7 +308,7 @@ public class AvaliadorIaServiceImpl implements AvaliadorIaService {
 
         try {
             String contextoAprendido = carregarContexto(AvaliadorIaMemoriaHelper.ContextoUso.CONVERSA);
-            String manualVoz = carregarManualVoz();
+            String manualVoz = manualVozLoader.carregar(AvaliadorIaMemoriaHelper.ContextoUso.CONVERSA, rascunho + " " + orientacaoUsuario);
             RuntimeException ultimaFalha = null;
             for (int tentativa = 1; tentativa <= MAX_TENTATIVAS_REESCRITA_VALIDA; tentativa++) {
                 String prompt = AvaliadorIaPromptFactory.reescreverRascunhoComOrientacao(

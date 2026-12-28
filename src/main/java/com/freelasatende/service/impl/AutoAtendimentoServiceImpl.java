@@ -95,6 +95,7 @@ public class AutoAtendimentoServiceImpl implements AutoAtendimentoService {
     private AutoAtendimentoHandlerFactory handlerFactory() {
         return new AutoAtendimentoHandlerFactory(
             objectMapper,
+            aprendizadoService,
             marketplaceAdapterRegistry(),
             avaliadorIaService,
             telegramService,

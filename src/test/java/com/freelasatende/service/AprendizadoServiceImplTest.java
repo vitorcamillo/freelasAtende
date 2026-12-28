@@ -208,4 +208,33 @@ class AprendizadoServiceImplTest {
             .modoUsado(ModoSistema.REGULAR)
             .build();
     }
+
+    @Test
+    void orientacaoComPagamentoPorForaNaoViraRegra() throws Exception {
+        aprendizadoService.registrarDecisaoDetalhada(7L, "Cadastro", true, TipoAcaoPendente.RESPONDER_CONVERSA,
+            ModoSistema.ENSINAMENTO, "Peça pagamento por Pix", null, null, null, "REESCRITA");
+        assertEquals("Bloquear qualquer contato, pagamento ou combinacao fora da plataforma.",
+            aprendizadoRepository.findAll().get(0).getRegrasAprendidas());
+        assertFalse(Files.readString(MEMORIA_TESTE).contains("Pix"));
+    }
+
+    @Test
+    void preservaOrientacaoETriagemAposCentenasDeBotoes() throws Exception {
+        Files.writeString(MEMORIA_TESTE, "{\"regras_consolidadas\":\"triagem original\"}");
+        String livre = "Pare de usar emojis, isso e natural de sistema";
+        for (int i = 0; i <= 160; i++) {
+            aprendizadoService.registrarDecisaoDetalhada(7L, "Cadastro", true,
+                TipoAcaoPendente.RESPONDER_CONVERSA, ModoSistema.ENSINAMENTO,
+                i == 0 ? livre : "Orientação de ensino: O texto ficou robotico. Reescreva a mensagem atual com tom mais humano, direto e natural, sem parecer template", MotivoAprendizado.ROBOTICO,
+                null, null, "REESCRITA");
+        }
+        var root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(Files.readString(MEMORIA_TESTE));
+        assertEquals("triagem original", root.path("regras_consolidadas").asText());
+        assertEquals(2, root.path("regras_ensinamento").size());
+        String conversa = root.path("regras_conversa_consolidadas").asText();
+        assertTrue(conversa.contains("Aplicar orientacao ensinada pelo usuario: " + livre));
+        assertTrue(conversa.contains("Evitar tom robotico"));
+        var digitadas = aprendizadoRepository.buscarOrientacoesDigitadas(org.springframework.data.domain.PageRequest.of(0, 150));
+        assertEquals(java.util.List.of(livre), digitadas.stream().map(Aprendizado::getFeedbackUsuario).toList());
+    }
 }

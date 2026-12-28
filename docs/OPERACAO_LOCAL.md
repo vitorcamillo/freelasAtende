@@ -32,6 +32,15 @@ Com `LANCE99_ENABLED=true` (padrao), projeto aprovado no 99Freelas recebe lance 
 - Ajuste unico: de 24h (`LANCE99_REVISAO_HORAS`) a 72h depois, se a media surgiu, o valor muda uma vez e o Telegram avisa. Nao muda se o cliente ja respondeu ou se voce alterou o lance no site.
 - Tabela: toda segunda, 9h, com pelo menos 10 projetos do tipo em 90 dias; muda no maximo 15% por semana e avisa no Telegram.
 
+## Aprendizado com as suas mensagens
+
+- Entram como exemplos nas respostas e propostas: textos que voce aprovou ou mandou refazer, mensagens que voce digitou direto no site e a primeira mensagem que o cliente respondeu.
+- Orientacao escrita por voce vira regra com as suas palavras. Botao pronto (robotico, longo, repetido) continua usando a frase pronta.
+- Mensagem do site anterior ao primeiro registro de envio daquela plataforma nao e aprendida: nao da para saber se foi voce ou o bot. Onde o site nao mostra a data exata (Workana, Freelancer Brasil), so aprende em conversa aberta pelo bot.
+- Telefone, e-mail, link, CPF/CNPJ e nome na saudacao sao mascarados antes de gravar ou ir para a IA. Texto que combina contato ou pagamento por fora nao ensina.
+- WhatsApp: na conversa, use Exportar conversa > Sem midia e envie o `.txt` ou `.zip` (ate 20 MB) ao bot no Telegram, com o seu nome na legenda, igual aparece na conversa. So as suas mensagens sao usadas, o arquivo nao e guardado e o bot responde com os padroes que tirou. O arquivo passa pelos servidores do Telegram.
+- Os padroes do WhatsApp ficam em `data/manual-voz-whatsapp.md`; apagar esse arquivo desfaz o manual. Os exemplos ficam em `aprendizados` com `origem_feedback = 'WHATSAPP'`.
+
 ## Abordagem inicial automatica
 
 Fora do 99Freelas com lance ligado, em projetos novos que ainda nao foram processados, quando a IA avaliar que o projeto e atendivel, o sistema usa a abordagem curta:

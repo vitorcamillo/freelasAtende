@@ -79,7 +79,7 @@ class ControleControllerEnsinoTest extends ControleControllerTestSupport {
                 .content("""
                     {
                       "resposta":"Pode perguntar prazo antes de propor.",
-                      "regra":"Quando faltar prazo, perguntar antes da proposta."
+                      "regra":"Sem prazo no anuncio, perguntar antes da proposta."
                     }
                     """))
             .andExpect(status().isOk())
@@ -95,10 +95,25 @@ class ControleControllerEnsinoTest extends ControleControllerTestSupport {
             .filter(aprendizado -> "RESPOSTA_DUVIDA_IA".equals(aprendizado.getOrigemFeedback()))
             .count());
         assertTrue(aprendizados.stream()
-            .anyMatch(aprendizado -> aprendizado.getRegrasAprendidas().contains("Quando faltar prazo")));
-        assertTrue(Files.readString(MEMORIA_CONTROLE).contains("Quando faltar prazo, perguntar antes da proposta."));
+            .anyMatch(aprendizado -> aprendizado.getRegrasAprendidas().contains("Sem prazo no anuncio")));
+        assertTrue(Files.readString(MEMORIA_CONTROLE).contains("Sem prazo no anuncio, perguntar antes da proposta."));
 
         verify(scraperService, never()).enviarPergunta(anyLong(), anyString());
+    }
+
+    @Test
+    @DisplayName("Sugestão da IA devolvida sem edição não vira palavra do dono")
+    void sugestaoDaIaSemEdicaoNaoViraPalavraDoDono() throws Exception {
+        AcaoPendente acao = salvarAcao("Oi, consegue confirmar o prazo ideal?");
+
+        mockMvc.perform(post("/api/controle/acoes/{id}/responder-duvida", acao.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"resposta\":\"Pergunte o prazo antes de propor.\",\"regra\":\"Quando faltar prazo, perguntar antes da proposta.\"}"))
+            .andExpect(jsonPath("$.sucesso").value(true));
+
+        assertEquals(java.util.List.of("Pergunte o prazo antes de propor."), aprendizadoRepository.findAll().stream()
+            .filter(a -> "RESPOSTA_DUVIDA_IA".equals(a.getOrigemFeedback()))
+            .map(a -> a.getFeedbackUsuario()).toList());
     }
 
     @Test

@@ -142,6 +142,7 @@ class AutoAtendimentoRascunhoEditor {
         try {
             sugestao = avaliadorIaService.reescreverRascunhoComOrientacao(contexto, textoAtual, orientacao);
         } catch (RuntimeException e) {
+            aprenderSemReescrita(acao, orientacao, textoAtual);
             registrarInteracao(acao, TipoInteracao.FEEDBACK_USUARIO,
                 "Contexto de ensino salvo, mas IA nao reescreveu a mensagem: " + safeComentario(e.getMessage()));
             if (textoAtual.isBlank()) {
@@ -155,6 +156,7 @@ class AutoAtendimentoRascunhoEditor {
         }
 
         if (sugestao == null || sugestao.isBlank() || sugestao.trim().equals(textoAtual.trim())) {
+            aprenderSemReescrita(acao, orientacao, textoAtual);
             registrarInteracao(acao, TipoInteracao.FEEDBACK_USUARIO,
                 "Contexto de ensino salvo sem alterar mensagem: " + safeComentario(orientacao));
             return "Contexto salvo na ação " + acaoId + ". Mantive a mensagem atual porque a IA não encontrou uma reescrita melhor com segurança.";
@@ -162,6 +164,7 @@ class AutoAtendimentoRascunhoEditor {
 
         Reescrita reescrita = reescrever(acaoId, sugestao.trim(), "Orientação de ensino: " + orientacao, baseIa);
         if (!reescrita.aplicada()) {
+            aprenderSemReescrita(acao, orientacao, textoAtual);
             registrarInteracao(acao, TipoInteracao.FEEDBACK_USUARIO,
                 "Contexto de ensino salvo, mas a reescrita da IA nao foi aplicada: " + safeComentario(reescrita.mensagem()));
             return "Contexto salvo na ação " + acaoId
@@ -172,6 +175,23 @@ class AutoAtendimentoRascunhoEditor {
         String acaoRealizada = textoAtual.isBlank() ? "novo rascunho criado" : "mensagem atualizada";
         return "Contexto salvo e " + acaoRealizada + " na ação " + acaoId + ". Nada foi enviado ao cliente.\n\n"
             + reescrita.mensagem() + "\n\nNova mensagem:\n" + sugestao.trim();
+    }
+
+    /** A orientacao digitada vale mesmo quando a IA nao consegue refazer o texto. */
+    private void aprenderSemReescrita(AcaoPendente acao, String orientacao, String textoAtual) {
+        if (OrientacaoUsuario.livre(orientacao).isPresent()) {
+            aprendizadoHelper.registrarAprendizadoDetalhado(acao, true, orientacao, textoAtual, null, "REESCRITA");
+        }
+    }
+
+    /** A regra sugerida pela IA nao e palavra do dono; resposta curta leva a pergunta junto. */
+    private static String palavrasDoDono(String regraConfirmada, String sugeridaPelaIa, String pergunta, String resposta) {
+        // O painel devolve a sugestao preenchida; so vale como regra do dono se ele a editou.
+        if (regraConfirmada != null && !regraConfirmada.isBlank()
+            && !regraConfirmada.trim().equals(sugeridaPelaIa.trim())) {
+            return regraConfirmada.trim();
+        }
+        return resposta.length() >= 15 ? resposta : "Sobre \"" + pergunta + "\": " + resposta;
     }
 
     String responderDuvidaIa(Long acaoId, String respostaUsuario, String regraConfirmada) {
@@ -212,7 +232,7 @@ class AutoAtendimentoRascunhoEditor {
         aprendizadoHelper.registrarAprendizadoDetalhado(
             acao,
             true,
-            regra.isBlank() ? resposta : regra,
+            palavrasDoDono(regraConfirmada, payload.path("regraAprendizadoSugerida").asText(""), pergunta, resposta),
             textoAtual,
             null,
             "RESPOSTA_DUVIDA_IA"

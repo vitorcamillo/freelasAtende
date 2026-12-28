@@ -12,6 +12,7 @@ import com.freelasatende.scheduler.PollingScheduler;
 import com.freelasatende.service.impl.MarketplaceGateway;
 import com.freelasatende.service.impl.MfaCodeInbox;
 import com.freelasatende.service.impl.TelegramCommandHandler;
+import com.freelasatende.service.impl.TelegramDocumentoProcessor;
 import com.freelasatende.service.impl.TelegramServiceImpl;
 import com.freelasatende.service.interfaceServico.AutoAtendimentoService;
 import com.freelasatende.service.interfaceServico.AutenticacaoService;
@@ -89,6 +90,7 @@ abstract class TelegramCommandHandlerTestSupport {
     protected ObjectMapper objectMapper;
 
     protected TelegramCommandHandler handler;
+    protected TelegramDocumentoProcessor documentos;
     protected static final Path ARQUIVO_OFFSET_TESTE = Path.of("target", "telegram-command-handler-offset.txt");
 
     @DynamicPropertySource
@@ -125,6 +127,8 @@ abstract class TelegramCommandHandlerTestSupport {
             marketplaceGateway,
             new MfaCodeInbox()
         );
+        documentos = org.mockito.Mockito.mock(TelegramDocumentoProcessor.class);
+        handler.setDocumentos(documentos);
         ReflectionTestUtils.setField(handler, "arquivoOffsetTelegram", ARQUIVO_OFFSET_TESTE.toString());
     }
 

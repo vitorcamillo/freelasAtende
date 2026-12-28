@@ -69,6 +69,12 @@ public class TelegramCommandHandler {
     private final ControleOperacionalService controleOperacionalService;
     private final MarketplaceGateway marketplaceGateway;
     private final MfaCodeInbox mfaCodeInbox;
+    private TelegramDocumentoProcessor documentos;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setDocumentos(TelegramDocumentoProcessor documentos) {
+        this.documentos = documentos;
+    }
 
     private final AtomicLong ultimoUpdateId = new AtomicLong(0);
     private final AtomicReference<EntradaBotaoPendente> entradaBotaoPendente = new AtomicReference<>();
@@ -182,7 +188,9 @@ public class TelegramCommandHandler {
                         continue;
                     }
 
-                    if (texto.startsWith("/")) {
+                    if (message.hasNonNull("document")) {
+                        documentos.processarDocumento(message.get("document"), message.path("caption").asText(""));
+                    } else if (texto.startsWith("/")) {
                         processarComando(texto);
                     } else if (!texto.isBlank()) {
                         processarMensagemLivre(texto);

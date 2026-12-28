@@ -33,10 +33,15 @@ class DatabaseSchemaInitializerTest {
                 () -> DatabaseSchemaInitializer.criarEsquemaLances(db));
             db.execute("CREATE TABLE propostas (id BIGINT PRIMARY KEY)");
             db.execute("INSERT INTO propostas VALUES (1)");
+            db.execute("CREATE TABLE aprendizados (id BIGINT PRIMARY KEY)");
+            db.execute("INSERT INTO aprendizados VALUES (1), (2)");
             DatabaseSchemaInitializer.criarEsquemaLances(db);
             DatabaseSchemaInitializer.criarEsquemaLances(db);
             assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM acoes_pendentes WHERE lance_revisado_em IS NULL", Integer.class));
             assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM propostas WHERE prazo_dias IS NULL", Integer.class));
+            db.execute("INSERT INTO aprendizados (id, chave_origem) VALUES (3, 'a')");
+            assertThrows(org.springframework.dao.DataAccessException.class,
+                () -> db.execute("INSERT INTO aprendizados (id, chave_origem) VALUES (4, 'a')"));
             db.execute("INSERT INTO medias_lance (projeto_id, tipo, media, coletada_em) VALUES (1, 'SITE', 100, NOW())");
             db.execute("INSERT INTO precos_referencia (tipo, valor, amostras, atualizado_em) VALUES ('SITE', 100, 1, NOW())");
         }

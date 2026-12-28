@@ -97,6 +97,7 @@ class AutoAtendimentoHandlerFactory {
     }
 
     private final ObjectMapper objectMapper;
+    private final com.freelasatende.service.interfaceServico.AprendizadoService aprendizadoService;
     private final MarketplaceAdapterRegistry marketplaceAdapterRegistry;
     private final AvaliadorIaService avaliadorIaService;
     private final TelegramService telegramService;
@@ -168,6 +169,11 @@ class AutoAtendimentoHandlerFactory {
             objectMapper,
             operationalSafetyPolicy,
             new AutoAtendimentoConversaHandler.Hooks() {
+                @Override
+                public void aprenderConversa(ConversaResumo conversa, java.util.List<com.freelasatende.model.dto.MensagemConversa> mensagens) {
+                    aprendizadoService.aprenderConversa(conversa, mensagens);
+                }
+
                 @Override
                 public AcaoPendente criarOuRecuperarAcaoConversa(
                     ConversaResumo conversa,

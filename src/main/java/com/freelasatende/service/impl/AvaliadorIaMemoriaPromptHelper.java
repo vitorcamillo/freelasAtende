@@ -27,7 +27,7 @@ final class AvaliadorIaMemoriaPromptHelper {
 
         if (uso == AvaliadorIaMemoriaHelper.ContextoUso.TRIAGEM) {
             var linhas = new LinkedHashSet<String>();
-            for (String campo : List.of("regras_manuais", "regras_consolidadas")) {
+            for (String campo : List.of("regras_manuais", "regras_consolidadas", "regras_conversa_consolidadas")) {
                 root.path(campo).asText("").lines().map(String::trim).filter(l -> !l.isBlank()).forEach(linhas::add);
             }
             if (!linhas.isEmpty()) {

@@ -19,4 +19,23 @@ public interface AprendizadoRepository extends JpaRepository<Aprendizado, Long> 
     List<Aprendizado> findTop20ByStatusRegraOrderByDataDesc(com.freelasatende.model.enums.StatusRegraAprendida statusRegra);
 
     long countByStatusRegra(com.freelasatende.model.enums.StatusRegraAprendida statusRegra);
+
+    boolean existsByChaveOrigem(String chaveOrigem);
+
+    @org.springframework.data.jpa.repository.Query("select a.chaveOrigem from Aprendizado a where a.chaveOrigem in ?1")
+    java.util.Set<String> buscarChavesExistentes(java.util.Collection<String> chaves);
+
+    List<Aprendizado> findTop150ByOrigemFeedbackAndFoiAprovadoTrueOrderByDataDesc(String origem);
+
+    /** Orientacoes digitadas pelo dono; os textos fixos dos botoes ficam fora para nao esgotar o limite. */
+    @org.springframework.data.jpa.repository.Query("""
+        select a from Aprendizado a
+        where a.foiAprovado = true and a.origemFeedback in ('REESCRITA', 'RESPOSTA_DUVIDA_IA')
+          and a.feedbackUsuario not like '%Reescreva a mensagem atual criando uma alternativa diferente%'
+          and a.feedbackUsuario not like '%Reescreva a mensagem atual com tom mais humano, direto e natural%'
+          and a.feedbackUsuario not like '%Reescreva a mensagem atual em no maximo 350 caracteres%'
+          and a.feedbackUsuario not like '%Reescreva dizendo cada coisa uma unica vez%'
+        order by a.data desc
+        """)
+    List<Aprendizado> buscarOrientacoesDigitadas(org.springframework.data.domain.Pageable limite);
 }

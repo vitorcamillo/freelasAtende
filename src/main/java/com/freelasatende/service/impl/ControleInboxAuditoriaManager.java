@@ -34,10 +34,12 @@ import static com.freelasatende.service.impl.InboxAuditoriaDecisionHelper.pergun
 import static com.freelasatende.service.impl.InboxAuditoriaDecisionHelper.sinaisAuditoria;
 import static com.freelasatende.service.impl.InboxAuditoriaDecisionHelper.statusAuditoria;
 
+@lombok.extern.slf4j.Slf4j
 @RequiredArgsConstructor
 class ControleInboxAuditoriaManager {
 
     private final ObjectMapper objectMapper;
+    private final com.freelasatende.service.interfaceServico.AprendizadoService aprendizadoService;
     private final AcaoPendenteRepository acaoPendenteRepository;
     private final InboxAuditoriaRegistroRepository inboxAuditoriaRegistroRepository;
     private final InboxConversaAuditoriaRegistroRepository inboxConversaAuditoriaRegistroRepository;
@@ -301,6 +303,11 @@ class ControleInboxAuditoriaManager {
         EnsinoFocoDTO foco
     ) {
         List<MensagemConversa> mensagens = marketplaceGateway.listarMensagensConversa(conversa.getIdConversa(), false);
+        try {
+            aprendizadoService.aprenderConversa(conversa, mensagens);
+        } catch (Exception e) {
+            log.warn("Aprendizado indisponivel durante auditoria");
+        }
         List<MensagemConversa> visiveis = mensagens.stream()
             .filter(InboxAuditoriaDecisionHelper::mensagemVisivelAuditoria)
             .toList();

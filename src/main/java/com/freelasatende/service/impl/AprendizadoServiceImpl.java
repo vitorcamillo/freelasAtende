@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.freelasatende.model.dto.ConversaResumo;
+import com.freelasatende.model.dto.MensagemConversa;
 import com.freelasatende.model.entity.Aprendizado;
 import com.freelasatende.model.enums.ModoSistema;
 import com.freelasatende.model.enums.MotivoAprendizado;
@@ -39,6 +41,18 @@ public class AprendizadoServiceImpl implements AprendizadoService {
 
     private final AprendizadoRepository aprendizadoRepository;
     private final ObjectMapper objectMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private AprendizadoConversaService aprendizadoConversa;
+
+    @Override
+    public void aprenderConversa(ConversaResumo conversa, List<MensagemConversa> mensagens) {
+        try {
+            aprendizadoConversa.aprender(conversa, mensagens);
+        } catch (Exception e) {
+            log.warn("Nao foi possivel aprender com a conversa");
+        }
+    }
 
     @Value("${ia.memoria-arquivo:data/memoria-contexto.json}")
     private String arquivoMemoria;
@@ -81,6 +95,7 @@ public class AprendizadoServiceImpl implements AprendizadoService {
         MotivoAprendizado motivoSeguro = motivoAprendizado != null
             ? motivoAprendizado
             : MotivoAprendizado.fromTexto(feedback);
+        String feedbackLimpo = mascarar(feedback);
         Aprendizado aprendizado = Aprendizado.builder()
             .data(LocalDateTime.now())
             .projetoId(projetoId)
@@ -88,19 +103,23 @@ public class AprendizadoServiceImpl implements AprendizadoService {
             .foiAprovado(foiAprovado)
             .motivo(tipoAcao != null ? tipoAcao.name() : null)
             .modoUsado(modoUsado)
-            .feedbackUsuario(feedback)
-            .regrasAprendidas(classificarFeedbackComoRegra(foiAprovado, feedback, motivoSeguro))
+            .feedbackUsuario(feedbackLimpo)
+            .regrasAprendidas(classificarFeedbackComoRegra(foiAprovado, feedbackLimpo, motivoSeguro))
             .motivoAprendizado(motivoSeguro)
             .tipoAcao(tipoAcao)
             .statusRegra(StatusRegraAprendida.CONFIRMADA)
-            .textoOriginal(textoOriginal)
-            .textoReescrito(textoReescrito)
+            .textoOriginal(mascarar(textoOriginal))
+            .textoReescrito(mascarar(textoReescrito))
             .origemFeedback(origemFeedback)
             .build();
 
         Aprendizado salvo = aprendizadoRepository.save(aprendizado);
         atualizarRegras(feedback);
         sincronizarMemoria(salvo);
+    }
+
+    private static String mascarar(String texto) {
+        return texto == null ? null : com.freelasatende.util.AnonimizadorTexto.mascarar(texto);
     }
 
     @Override
@@ -128,7 +147,7 @@ public class AprendizadoServiceImpl implements AprendizadoService {
             return;
         }
 
-        log.debug("Atualizando regras com feedback: {}", feedback);
+        log.debug("Atualizando regras com feedback");
     }
 
     @Override
@@ -160,6 +179,15 @@ public class AprendizadoServiceImpl implements AprendizadoService {
         String texto = feedback != null ? feedback.trim().toLowerCase() : "";
         MotivoAprendizado motivo = motivoAprendizado != null ? motivoAprendizado : MotivoAprendizado.fromTexto(texto);
 
+        var livre = OrientacaoUsuario.livre(feedback);
+        if (livre.isPresent() && aprovado != null) {
+            // Combinar contato ou pagamento por fora nunca vira regra, nem com as palavras do dono.
+            if (!com.freelasatende.util.AnonimizadorTexto.semContatoOuSegredo(livre.get())) {
+                return "Bloquear qualquer contato, pagamento ou combinacao fora da plataforma.";
+            }
+            return (aprovado ? "Aplicar orientacao ensinada pelo usuario: " : "Evitar o que o usuario recusou: ")
+                + limitarRegraAprendida(livre.get());
+        }
         switch (motivo) {
             case BOM_TOM:
                 return "Manter tom natural, curto e objetivo quando a mensagem for aprovada.";
@@ -206,7 +234,7 @@ public class AprendizadoServiceImpl implements AprendizadoService {
             return "Manter tom natural, curto e objetivo quando a mensagem for aprovada.";
         }
         if (Boolean.TRUE.equals(aprovado)) {
-            return "Aplicar orientacao ensinada pelo usuario: " + limitarRegraAprendida(feedback.trim());
+            return "Manter tom natural, curto e objetivo quando a mensagem for aprovada.";
         }
         if (Boolean.FALSE.equals(aprovado)) {
             return "Mensagens recusadas devem ser revisadas por motivo humano antes de novo envio.";
@@ -233,11 +261,19 @@ public class AprendizadoServiceImpl implements AprendizadoService {
                 root.put("data_atualizacao", LocalDateTime.now().toString());
 
                 ArrayNode regras = root.withArray("regras_ensinamento");
+                String tipo = aprendizado.getTipoAcao() != null ? aprendizado.getTipoAcao().name() : "";
+                for (int i = regras.size() - 1; i >= 0; i--) {
+                    JsonNode anterior = regras.get(i);
+                    if (tipo.equals(anterior.path("tipo_acao").asText(""))
+                        && aprendizado.getRegrasAprendidas().equals(anterior.path("regra").asText())) {
+                        regras.remove(i);
+                    }
+                }
                 ObjectNode regra = regras.addObject();
                 regra.put("id_aprendizado", aprendizado.getId());
                 regra.put("projeto_id", aprendizado.getProjetoId());
                 regra.put("titulo", aprendizado.getTituloProjeto());
-                regra.put("tipo_acao", aprendizado.getTipoAcao() != null ? aprendizado.getTipoAcao().name() : "");
+                regra.put("tipo_acao", tipo);
                 regra.put("motivo", aprendizado.getMotivoAprendizado() != null ? aprendizado.getMotivoAprendizado().name() : "");
                 regra.put("aprovado", Boolean.TRUE.equals(aprendizado.getFoiAprovado()));
                 regra.put("regra", aprendizado.getRegrasAprendidas());
@@ -247,7 +283,10 @@ public class AprendizadoServiceImpl implements AprendizadoService {
                     regras.remove(0);
                 }
 
-                root.put("regras_consolidadas", consolidarRegras(regras));
+                if (root.path("regras_consolidadas").asText("").startsWith("## Regras do modo ensinamento confirmadas")) {
+                    root.remove("regras_consolidadas");
+                }
+                root.put("regras_conversa_consolidadas", consolidarRegras(regras));
                 ArquivoMemoriaContexto.gravar(arquivo, objectMapper, root);
             }
         } catch (Exception e) {

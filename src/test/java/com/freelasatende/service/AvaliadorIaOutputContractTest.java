@@ -36,6 +36,9 @@ import static org.mockito.Mockito.when;
 class AvaliadorIaOutputContractTest {
 
     @Autowired
+    private com.freelasatende.repository.AprendizadoRepository aprendizados;
+
+    @Autowired
     private AvaliadorIaService avaliadorIaService;
 
     @MockBean
@@ -299,7 +302,12 @@ class AvaliadorIaOutputContractTest {
 
     @Test
     @DisplayName("Resposta de conversa inicial orienta qualificação antes de prazo e valor")
+    @org.springframework.transaction.annotation.Transactional
     void respostaConversaInicialOrientaQualificacaoAntesDePrazoEValor() throws Exception {
+        String exemplo = "Posso organizar os campos do cadastro em duas etapas.";
+        aprendizados.save(com.freelasatende.model.entity.Aprendizado.builder()
+            .data(java.time.LocalDateTime.now()).origemFeedback("APROVACAO")
+            .foiAprovado(true).textoOriginal(exemplo).build());
         when(iaProvider.enviar(anyString(), anyInt()))
             .thenReturn("Entendi. Antes de falar em prazo e valor, o formulario precisa integrar com algum CRM ou só enviar por email?");
 
@@ -313,6 +321,7 @@ class AvaliadorIaOutputContractTest {
         verify(iaProvider).enviar(captor.capture(), anyInt());
         String prompt = captor.getValue();
 
+        assertTrue(prompt.contains("<exemplo>" + exemplo + "</exemplo>"));
         assertTrue(prompt.contains("Em conversa inicial"));
         assertTrue(prompt.contains("NÃO diga que já dá para fechar escopo"));
         assertTrue(prompt.contains("extraia o suficiente do cliente"));

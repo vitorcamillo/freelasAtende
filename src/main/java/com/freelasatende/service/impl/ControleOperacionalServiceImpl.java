@@ -105,6 +105,7 @@ public class ControleOperacionalServiceImpl implements ControleOperacionalServic
     private ControleInboxAuditoriaManager auditoriaManager() {
         return new ControleInboxAuditoriaManager(
             objectMapper,
+            aprendizadoService,
             acaoPendenteRepository,
             inboxAuditoriaRegistroRepository,
             inboxConversaAuditoriaRegistroRepository,
