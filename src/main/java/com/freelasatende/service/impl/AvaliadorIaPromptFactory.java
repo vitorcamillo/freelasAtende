@@ -1,6 +1,7 @@
 package com.freelasatende.service.impl;
 
 import com.freelasatende.model.entity.Projeto;
+import com.freelasatende.model.enums.PlataformaFreela;
 
 import java.math.BigDecimal;
 
@@ -15,6 +16,7 @@ final class AvaliadorIaPromptFactory {
         String contexto,
         String referenciasTexto
     ) {
+        boolean freela99 = projeto.getPlataforma() == PlataformaFreela.FREELAS_99;
         return String.format("""
             Você é um assistente que avalia se devemos atender projetos de freelance.
             Sua resposta deve ser UMA ÚNICA LINHA em português brasileiro.
@@ -28,7 +30,7 @@ final class AvaliadorIaPromptFactory {
 
             FORMATO DE RESPOSTA:
             - Se SIM: responda "SIM - <motivo breve>" (ex: SIM - site institucional dentro do escopo)
-            - Se NAO: responda "NAO - <motivo breve>" (ex: NAO - exige hardware proprio)
+            - Se NAO: responda "NAO - <motivo breve>" (ex: NAO - %s)
 
             REGRA DE DECISÃO PARA TRIAGEM INICIAL:
             - Esta decisão define se a oportunidade entra na abordagem inicial; NÃO equivale a aceitar entrega, preço ou proposta.
@@ -39,8 +41,7 @@ final class AvaliadorIaPromptFactory {
             - Complexidade de um projeto web não é motivo isolado para recusar a triagem inicial; riscos e escopo serão qualificados depois.
             - Responda NAO para marketing, trafego pago, social media, copywriting, lancamento, traducao, revisao, redacao, design, banner, video ou conteudo sem entrega tecnica de programacao, pagina, site, sistema, API, automacao ou integracao.
             - NAO recuse scraping/coleta de dados/bot/automacao alegando "fora do escopo" ou "nao esta entre os servicos oferecidos": isso e dominio nosso.
-            - Responda SIM para automacao com n8n, Make ou Chatwoot e para aplicativo, inclusive nativo Android/iOS (Kotlin ou Swift): fazem parte dos servicos oferecidos.
-            - Responda NAO para hardware, RD Station, biometria, automação jurídica/financeira crítica, segurança sensível ou tecnologia fora do nosso domínio.
+            %s, biometria, automação jurídica/financeira crítica, segurança sensível ou tecnologia fora do nosso domínio.
             - Falta de valor na listagem também NÃO bloqueia um projeto tecnicamente compatível.
 
             Conhecimento do sistema:
@@ -63,6 +64,11 @@ final class AvaliadorIaPromptFactory {
             3. A demanda está dentro do escopo técnico atendido?
             4. Não é um projeto que devemos evitar?
             """,
+            freela99 ? "exige hardware proprio" : "sem expertise em React Native",
+            freela99
+                ? "- Responda SIM para automacao com n8n, Make ou Chatwoot e para aplicativo, inclusive nativo Android/iOS (Kotlin ou Swift): fazem parte dos servicos oferecidos.\n"
+                    + "- Responda NAO para hardware, trading, RD Station"
+                : "- Responda NAO para app nativo, hardware, n8n/RD Station",
             conhecimento,
             contexto,
             projeto.getTitulo(),

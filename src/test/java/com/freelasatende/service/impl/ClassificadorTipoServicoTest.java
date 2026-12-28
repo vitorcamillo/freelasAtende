@@ -72,12 +72,13 @@ class ClassificadorTipoServicoTest {
     @ParameterizedTest
     @CsvSource({
         "SITE DE RIFA COM PAINEL URGENTE,,SISTEMA,SITE",
+        "Sistema com API,,SISTEMA,AUTOMACAO",
         "Aplicativo com API,,APLICATIVO,APLICATIVO",
         "Visualizador web 3D,Importação de modelos.<br/>Troca em tempo real.<br/>Painel simples,SISTEMA,SITE",
         "Site institucional,Login painel dashboard chat,SITE,SITE",
-        "Corrigir site,Login painel chat mapas estoque,AJUSTE,AJUSTE",
+        "Corrigir site,Login painel chat mapas estoque,SISTEMA,AJUSTE",
         "Automação,Login painel chat mapas,SISTEMA,AUTOMACAO",
-        "Aplicativo,Login painel chat mapas,APLICATIVO,APLICATIVO"
+        "Aplicativo,Login painel chat mapas,SISTEMA,APLICATIVO"
     })
     void referenciaPorEscopo(String titulo, String descricao, TipoServico semMedia, TipoServico comMedia) {
         Projeto projeto = Projeto.builder().titulo(titulo).descricao(descricao).build();

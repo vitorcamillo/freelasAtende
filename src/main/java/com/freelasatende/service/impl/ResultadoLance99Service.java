@@ -41,7 +41,7 @@ public class ResultadoLance99Service {
 
     public void conferir(LocalDateTime agora) {
         if (!lance99.ativo(FREELAS_99) || perfil == null || perfil.isBlank()) return;
-        var pendentes = acoes.buscarLancesSemResultado(FREELAS_99, agora.minusDays(30),
+        var pendentes = acoes.buscarLancesSemResultado(FREELAS_99,
             agora.minusHours(3), PageRequest.of(0, 10));
         for (var acao : pendentes) {
             try {

@@ -1,6 +1,7 @@
 package com.freelasatende.service.impl;
 
 import com.freelasatende.model.entity.Projeto;
+import com.freelasatende.model.enums.PlataformaFreela;
 import com.freelasatende.service.interfaceServico.IaProvider;
 
 import java.text.Normalizer;
@@ -282,7 +283,7 @@ final class AvaliadorIaAvaliacaoHelper {
     private static boolean temBloqueadorCriticoParaAbordagemInicial(Projeto projeto) {
         String texto = textoProjeto(projeto);
         return EscopoAtendimentoGuard.motivoBloqueio(projeto).isPresent()
-            || temBloqueadorForte(texto)
+            || temBloqueadorForte(texto, projeto != null && projeto.getPlataforma() == PlataformaFreela.FREELAS_99)
             || texto.contains("verificacao facial")
             || texto.contains("reconhecimento facial")
             || texto.contains("biometr")
@@ -291,8 +292,13 @@ final class AvaliadorIaAvaliacaoHelper {
             || texto.contains("processo judicial");
     }
 
-    private static boolean temBloqueadorForte(String textoNormalizado) {
-        // n8n, Make, Chatwoot e app nativo sao atendidos (decisao do dono, 28/12/2026).
+    private static boolean temBloqueadorForte(String textoNormalizado, boolean freela99) {
+        if (freela99) {
+            if (contemPalavra(textoNormalizado, "(?:hardware|trading)")) return true;
+        } else if (contemPalavra(textoNormalizado, "(?:n8n|make com|automacao (?:no |com )?make|integromat|chatwoot"
+            + "|kotlin|swift|android nativo|ios nativo)")) {
+            return true;
+        }
         return contemPalavra(textoNormalizado, "mql5")
             || contemPalavra(textoNormalizado, "mt5")
             || contemPalavra(textoNormalizado, "metatrader")

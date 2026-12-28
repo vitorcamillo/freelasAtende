@@ -43,7 +43,7 @@ class ResultadoLance99ServiceTest {
             .dataAtualizacao(agora.minusDays(1)).payloadJson("""
                 {"tituloProjeto":"Loja | Projeto","valorProposto":100,"mediaMercado":90,"prazoDias":5}
                 """).build()).toList();
-        when(acoes.buscarLancesSemResultado(FREELAS_99, agora.minusDays(30), agora.minusHours(3),
+        when(acoes.buscarLancesSemResultado(FREELAS_99, agora.minusHours(3),
             PageRequest.of(0, 10))).thenReturn(lista);
     }
 

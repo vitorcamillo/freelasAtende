@@ -20,7 +20,8 @@ final class Freelas99ResultadoParser {
         }
         String status = doc.select("button[class*=status-]").text();
         if (status.contains("Cancelado")) return CANCELADO;
-        if (status.contains("Concluído") || status.contains("Em andamento")
+        if (status.contains("Em andamento")) return ABERTO;
+        if (status.contains("Concluído")
             || status.contains("Fechado") || status.contains("Encerrado")) return ENCERRADO;
         if (doc.selectFirst(".info-adicionais") != null) return ABERTO;
         throw new IllegalStateException("Pagina do projeto nao reconhecida");

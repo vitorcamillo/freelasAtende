@@ -32,15 +32,16 @@ class ResultadoLanceRepositoryTest {
 
     @Test
     void filtraPorIntervaloEEncerraUmaVez() {
-        for (long id = 1; id <= 4; id++) {
+        for (long id = 1; id <= 5; id++) {
+            var envio = agora.minusDays(id == 3 ? 31 : 1);
             acoes.saveAndFlush(AcaoPendente.builder().projetoId(id).plataforma(FREELAS_99)
                 .tipo(TipoAcaoPendente.ENVIAR_PROPOSTA).status(StatusAcaoPendente.EXECUTADA)
                 .modoOrigem(ModoSistema.REGULAR).tituloProjeto("Loja").resumo("Lance")
-                .payloadJson("{\"prazoDias\":7}").dataCriacao(agora.minusDays(1))
-                .dataAtualizacao(agora.minusDays(1)).build());
-            if (id < 4) {
+                .payloadJson("{\"prazoDias\":7}").dataCriacao(envio)
+                .dataAtualizacao(envio).build());
+            if (id < 5) {
                 resultados.saveAndFlush(ResultadoLance.builder().projetoId(id).titulo("Loja")
-                    .valor(BigDecimal.TEN).situacao(ABERTO).enviadoEm(agora.minusDays(1))
+                    .valor(BigDecimal.TEN).situacao(ABERTO).enviadoEm(envio)
                     .conferidoEm(agora.minusHours(id)).build());
             }
         }
@@ -51,9 +52,9 @@ class ResultadoLanceRepositoryTest {
         assertEquals(GANHO, ganho.getSituacao());
         assertEquals(agora.minusHours(4), ganho.getEncerradoEm());
         assertEquals(ganho.getEncerradoEm(), ganho.getConferidoEm());
-        var pendentes = acoes.buscarLancesSemResultado(FREELAS_99, agora.minusDays(30),
+        var pendentes = acoes.buscarLancesSemResultado(FREELAS_99,
             agora.minusHours(3), PageRequest.of(0, 10));
-        assertEquals(List.of(3L, 4L), pendentes.stream().map(AcaoPendente::getProjetoId).toList());
+        assertEquals(List.of(5L, 4L, 3L), pendentes.stream().map(AcaoPendente::getProjetoId).toList());
     }
 
     @Test

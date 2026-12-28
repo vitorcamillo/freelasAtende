@@ -56,12 +56,12 @@ final class ClassificadorTipoServico {
         if (p == null) return TipoServico.SITE;
         TipoServico base = classificar(p).orElseGet(() -> {
             var tipos = citados(normalizar(p.getTitulo()));
-            if (comMedia && tipos.contains(TipoServico.SITE) && !tipos.contains(TipoServico.APLICATIVO)) {
-                return TipoServico.SITE;
-            }
-            return tipos.stream().max(Comparator.comparing(TipoServico::piso)).orElse(TipoServico.SITE);
+            if (tipos.contains(TipoServico.APLICATIVO)) return TipoServico.APLICATIVO;
+            var porPiso = Comparator.comparing(TipoServico::piso);
+            return (comMedia ? tipos.stream().min(porPiso) : tipos.stream().max(porPiso))
+                .orElse(TipoServico.SITE);
         });
-        if (comMedia || (base != TipoServico.SITE && base != TipoServico.AUTOMACAO)) return base;
+        if (comMedia || base == TipoServico.SISTEMA) return base;
 
         String texto = normalizar((p.getTitulo() + " " + p.getDescricao()).replaceAll("<[^>]+>", " "));
         int grupos = 0;

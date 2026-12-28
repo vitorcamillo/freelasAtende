@@ -270,18 +270,17 @@ public interface AcaoPendenteRepository extends JpaRepository<AcaoPendente, Long
         org.springframework.data.domain.Pageable limite
     );
 
-    @Query("select a from AcaoPendente a where a.plataforma = :plataforma "
+    @Query("select a from AcaoPendente a left join ResultadoLance r on r.projetoId = a.projetoId "
+        + "where a.plataforma = :plataforma "
         + "and a.tipo = com.freelasatende.model.enums.TipoAcaoPendente.ENVIAR_PROPOSTA "
         + "and a.status = com.freelasatende.model.enums.StatusAcaoPendente.EXECUTADA "
-        + "and a.dataAtualizacao >= :de "
+        + "and a.dataAtualizacao is not null "
         + "and a.payloadJson like '%\"prazoDias\":%' and a.payloadJson not like '%\"prazoDias\":null%' "
-        + "and not exists (select r.projetoId from ResultadoLance r where r.projetoId = a.projetoId "
-        + "and (r.situacao <> com.freelasatende.model.enums.SituacaoLance.ABERTO "
-        + "or r.conferidoEm > :conferidoAntesDe)) "
-        + "order by a.dataAtualizacao, a.id")
+        + "and (r.projetoId is null or (r.situacao = com.freelasatende.model.enums.SituacaoLance.ABERTO "
+        + "and r.conferidoEm <= :conferidoAntesDe)) "
+        + "order by r.conferidoEm asc nulls first, a.dataAtualizacao, a.id")
     List<AcaoPendente> buscarLancesSemResultado(
         @Param("plataforma") PlataformaFreela plataforma,
-        @Param("de") LocalDateTime de,
         @Param("conferidoAntesDe") LocalDateTime conferidoAntesDe,
         org.springframework.data.domain.Pageable limite
     );

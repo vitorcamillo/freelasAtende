@@ -24,9 +24,16 @@ class Freelas99ResultadoParserTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Concluído", "Em andamento", "Fechado", "Encerrado"})
+    @ValueSource(strings = {"Concluído", "Fechado", "Encerrado"})
     void semVencedor(String texto) {
         assertEquals(ENCERRADO, parse(ABERTA + "<button class='btn status-4'>" + texto + "</button>", "eu"));
+    }
+
+    @Test
+    void andamentoPermiteIdentificarVencedorDepois() {
+        String andamento = "<button class='status-4'>Em andamento</button>";
+        assertEquals(ABERTO, parse(andamento, "fulano_silva"));
+        assertEquals(GANHO, parse(andamento + VENCEDOR, "fulano_silva"));
     }
 
     @Test

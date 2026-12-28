@@ -199,9 +199,22 @@ class Lance99ServiceTest {
     void liberaNovoAvisoApos24Horas() {
         var aviso = new AvisoPausaLance99(new JdbcTemplate(banco));
         var agora = Instant.now();
-        assertTrue(aviso.reservar(agora));
-        assertFalse(aviso.reservar(agora.plus(24, ChronoUnit.HOURS).minusMillis(1)));
-        assertTrue(aviso.reservar(agora.plus(24, ChronoUnit.HOURS)));
+        assertTrue(aviso.reservar(AvisoPausaLance99.Motivo.RESERVA, agora));
+        assertFalse(aviso.reservar(AvisoPausaLance99.Motivo.RESERVA, agora.plus(24, ChronoUnit.HOURS).minusMillis(1)));
+        assertTrue(aviso.reservar(AvisoPausaLance99.Motivo.RESERVA, agora.plus(24, ChronoUnit.HOURS)));
+    }
+
+    @Test
+    void avisoDeReservaNaoSuprimeSaldoIlegivel() {
+        ReflectionTestUtils.setField(service, "enabled", true);
+        when(adapter.obterConexoesDisponiveis()).thenReturn(ConexoesDisponiveis.builder().total(50).build())
+            .thenReturn(null);
+        for (int i = 0; i < 5; i++) {
+            ReflectionTestUtils.setField(service, "pausadoAte", null);
+            assertTrue(service.pausado(FREELAS_99));
+        }
+        verify(telegram).enviarNotificacao(contains("na reserva"));
+        verify(telegram).enviarNotificacao(contains("nao consigo ler o saldo"));
     }
 
     @Test

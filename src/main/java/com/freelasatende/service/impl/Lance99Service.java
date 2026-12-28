@@ -9,6 +9,7 @@ import com.freelasatende.model.enums.TipoServico;
 import com.freelasatende.model.enums.TipoInteracao;
 import com.freelasatende.repository.AcaoPendenteRepository;
 import com.freelasatende.repository.InteracaoRepository;
+import com.freelasatende.service.impl.AvisoPausaLance99.Motivo;
 import com.freelasatende.service.interfaceServico.TelegramService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -124,13 +125,13 @@ public class Lance99Service {
             Integer saldo = lerSaldo();
             if (saldo == null) {
                 if (falhasDeLeitura.incrementAndGet() >= 3) {
-                    avisar("nao consigo ler o saldo de conexoes do site");
+                    avisar(Motivo.SALDO_ILEGIVEL, "nao consigo ler o saldo de conexoes do site");
                 }
                 return true;
             }
             falhasDeLeitura.set(0);
             if (saldo <= reservaConexoes) {
-                avisar("restam " + saldo + " conexoes, na reserva de " + reservaConexoes);
+                avisar(Motivo.RESERVA, "restam " + saldo + " conexoes, na reserva de " + reservaConexoes);
                 return true;
             }
             return padraoSuspeitoRecente();
@@ -148,7 +149,7 @@ public class Lance99Service {
             || interacoes.existsByPlataformaAndTipoAndDataAfterAndConteudoContaining(
                 FREELAS_99, TipoInteracao.ERRO_SISTEMA, ontem, PADRAO_SUSPEITO);
         if (suspeito) {
-            avisar("o site pediu confirmacao de padrao suspeito nas ultimas 24h");
+            avisar(Motivo.PADRAO_SUSPEITO, "o site pediu confirmacao de padrao suspeito nas ultimas 24h");
         }
         return suspeito;
     }
@@ -163,10 +164,10 @@ public class Lance99Service {
         }
     }
 
-    /** So informa, no maximo uma vez por dia: nao ha nada para responder. */
-    private void avisar(String motivo) {
+    /** So informa, no maximo uma vez por dia e motivo: nao ha nada para responder. */
+    private void avisar(Motivo tipo, String motivo) {
         log.warn("Lances pausados: {}", motivo);
-        if (!avisoPausa.reservar(Instant.now())) {
+        if (!avisoPausa.reservar(tipo, Instant.now())) {
             return;
         }
         try {
