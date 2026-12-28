@@ -16,7 +16,10 @@ import java.util.regex.Pattern;
 final class AvaliadorIaPropostaHelper {
 
     private static final int LIMITE_PROPOSTA = 900;
-    private static final Pattern FIM_DE_FRASE = Pattern.compile("[.!?\u2026][\"')\u201d]*(?=\\s|$)");
+    private static final Pattern FIM_DE_FRASE = Pattern.compile(
+        "(?:(?<!\\b(?:sr|sra|srta|dr|dra|prof|profa|ex))\\.|[!?\u2026])[\"')\u201d]*(?=\\s|$)",
+        Pattern.CASE_INSENSITIVE);
+    private static final Pattern VALOR_FINAL = Pattern.compile("R\\$\\h*\\d+(?:\\.\\d{3})*(?:[,.]\\d{2})?\\s*$");
     private static final int MAX_TENTATIVAS_PROPOSTA_VALIDA = 3;
 
     private AvaliadorIaPropostaHelper() {
@@ -32,6 +35,7 @@ final class AvaliadorIaPropostaHelper {
     ) throws Exception {
         RuntimeException ultimaFalha = null;
         String ultimoTextoSano = null;
+        String ultimaPropostaCompleta = null;
         for (int tentativa = 1; tentativa <= MAX_TENTATIVAS_PROPOSTA_VALIDA; tentativa++) {
             String prompt = promptComCorrecao(promptBase, tentativa, ultimaFalha);
             String resposta = RetryUtils.comRetryChecked(
@@ -52,7 +56,10 @@ final class AvaliadorIaPropostaHelper {
                     String saneada = iaSafetyPolicy.sanitize(resposta, LIMITE_PROPOSTA);
                     if (saneada != null && !saneada.isBlank()) {
                         String completa = semFraseCortada(saneada);
-                        ultimoTextoSano = completa.isBlank() ? saneada : completa;
+                        ultimoTextoSano = saneada;
+                        if (!completa.isBlank()) {
+                            ultimaPropostaCompleta = completa;
+                        }
                     }
                 }
                 if (tentativa < MAX_TENTATIVAS_PROPOSTA_VALIDA) {
@@ -69,7 +76,7 @@ final class AvaliadorIaPropostaHelper {
         // sanizado disponivel, entrega a melhor versao gerada em vez de propagar erro.
         if (ultimoTextoSano != null && !ultimoTextoSano.isBlank()) {
             log.warn("Usando melhor rascunho de proposta apos esgotar tentativas de geracao ideal.");
-            return ultimoTextoSano;
+            return ultimaPropostaCompleta != null ? ultimaPropostaCompleta : ultimoTextoSano;
         }
         throw ultimaFalha != null
             ? ultimaFalha
@@ -115,6 +122,9 @@ final class AvaliadorIaPropostaHelper {
 
     /** A IA as vezes para no meio da ultima frase; o cliente recebe so ate a ultima completa. */
     static String semFraseCortada(String texto) {
+        if (VALOR_FINAL.matcher(texto).find()) {
+            return texto.trim();
+        }
         Matcher fim = FIM_DE_FRASE.matcher(texto);
         int corte = 0;
         while (fim.find()) {

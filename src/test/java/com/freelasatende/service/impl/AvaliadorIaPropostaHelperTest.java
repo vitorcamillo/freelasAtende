@@ -42,6 +42,8 @@ class AvaliadorIaPropostaHelperTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
         "Faço a integração. Você já definiu qual gateway|Faço a integração.",
+        "Faço a integração. Preciso falar com o Sr. responsável pelo|Faço a integração.",
+        "Faço a integração. Valor total: R$ 1.500,00|Faço a integração. Valor total: R$ 1.500,00",
         "Faço a integração. Você já definiu o gateway?|Faço a integração. Você já definiu o gateway?",
         "Uso a versão 3.5 do Spring. Começo pelo item 1.2|Uso a versão 3.5 do Spring.",
         "Começo hoje (com testes.) Depois|Começo hoje (com testes.)",
@@ -84,6 +86,16 @@ class AvaliadorIaPropostaHelperTest {
         assertEquals(COMPLETA, gerar());
         assertTrue(verificarPrompts(3).get(1).contains("generico"));
         verify(qualidade, times(3)).avaliar(COMPLETA);
+    }
+
+    @Test
+    void priorizaReservaCompletaQuandoAsTentativasSeguintesNaoTemPontuacao() throws Exception {
+        when(qualidade.avaliar(anyString())).thenReturn(QualidadeRascunhoDTO.builder()
+            .decisaoRecomendada("REVISAR").build());
+        when(ia.enviar(anyString(), anyInt())).thenReturn(CORTADA, SEM_PONTUACAO, SEM_PONTUACAO);
+
+        assertEquals(COMPLETA, gerar());
+        verificarPrompts(3);
     }
 
     @Test
