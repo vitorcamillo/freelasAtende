@@ -11,6 +11,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FreelasApiUtilsTest {
@@ -89,5 +90,43 @@ class FreelasApiUtilsTest {
         assertEquals(858, estoque.getTotal());
         assertEquals(300, estoque.getRenovaveis());
         assertEquals(558, estoque.getNaoExpiraveis());
+    }
+
+    private static final String HISTORICO = """
+        <p>Total de conexões adicionadas: 939 Balanço geral de conexões: 37 conexões usadas</p>
+        <table><tr><th>Data</th><th>Origem</th><th>Conexões</th><th>Total no Estoque</th></tr>
+        %s
+        <tr><td>01/12/2026 10:00:00</td><td>Bônus</td><td>10 conexões adicionadas</td><td>480</td></tr></table>
+        """;
+
+    @Test
+    void saldoVemDaPrimeiraLinhaDoHistoricoReal() {
+        String linha = "<tr><td>28/12/2026 03:56:15</td><td>Reembolso de Projeto Projeto: #716245</td>"
+            + "<td>1 conexão adicionada</td><td>499</td></tr>";
+        assertEquals(499, FreelasApiUtils.extractConnectionStock(HISTORICO.formatted(linha)).getTotal());
+    }
+
+    @Test
+    void saldoAceitaMovimentoDeUso() {
+        String linha = "<tr><td>28/12/2026 03:56:15</td><td>Projeto: #1</td><td>2 conexões usadas</td><td>48</td></tr>";
+        assertEquals(48, FreelasApiUtils.extractConnectionStock(HISTORICO.formatted(linha)).getTotal());
+    }
+
+    @Test
+    void movimentoSemSaldoNaoViraTotal() {
+        assertNull(FreelasApiUtils.extractConnectionStock("<p>10 conexões adicionadas</p>").getTotal());
+    }
+
+    @Test
+    void semTotalSomaRenovaveisComNaoExpiraveis() {
+        assertEquals(858, FreelasApiUtils.extractConnectionStock(
+            "<p>300 conexoes renovaveis</p><p>558 conexoes nao expiram</p>").getTotal());
+        assertEquals(300, FreelasApiUtils.extractConnectionStock("<p>300 conexoes renovaveis</p>").getTotal());
+    }
+
+    @Test
+    void paginaVaziaNaoTemSaldo() {
+        assertNull(FreelasApiUtils.extractConnectionStock(" ").getTotal());
+        assertNull(FreelasApiUtils.extractConnectionStock(null).getTotal());
     }
 }

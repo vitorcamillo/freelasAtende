@@ -27,7 +27,12 @@ public final class FreelasApiUtils {
         Pattern.compile("(\\d+)\\s+conex(?:oes|ões)?\\s+nao\\s+expir(?:am|aveis)");
 
     private static final Pattern TOTAL_PATTERN =
-        Pattern.compile("(\\d+)\\s+conex(?:oes|ões)?\\s+(?:disponiveis|disponíveis|adicionadas)");
+        Pattern.compile("(\\d+)\\s+conex(?:oes|ões)?\\s+(?:disponiveis|disponíveis)");
+
+    // Historico de /connections/stock, mais novo primeiro: a ultima coluna da primeira linha e o saldo atual.
+    // "10 conexoes adicionadas" e so o movimento daquela linha, nunca o saldo.
+    private static final Pattern SALDO_HISTORICO_PATTERN = Pattern.compile(
+        "total no estoque\\s+\\d{2}/\\d{2}/\\d{4}.*?\\d+\\s+conex(?:ao|oes)\\s+(?:adicionadas?|usadas?|expiradas?|removidas?)\\s+(\\d+)(?![\\d/.])");
 
     private FreelasApiUtils() {
     }
@@ -95,7 +100,10 @@ public final class FreelasApiUtils {
 
         Integer renovaveis = extractInt(RENOVAVEIS_PATTERN, normalized);
         Integer naoExpiraveis = extractInt(NAO_EXPIRAVEIS_PATTERN, normalized);
-        Integer total = extractInt(TOTAL_PATTERN, normalized);
+        Integer total = extractInt(SALDO_HISTORICO_PATTERN, normalized);
+        if (total == null) {
+            total = extractInt(TOTAL_PATTERN, normalized);
+        }
 
         if (total == null && (renovaveis != null || naoExpiraveis != null)) {
             total = safe(renovaveis) + safe(naoExpiraveis);
