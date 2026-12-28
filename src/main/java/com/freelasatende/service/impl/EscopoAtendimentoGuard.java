@@ -12,9 +12,12 @@ final class EscopoAtendimentoGuard {
     private static final Pattern DESENVOLVIMENTO_NO_TITULO = Pattern.compile(
         "\\b(sistemas?|softwares?|sites?|websites?|landing( ?pages?)?|lojas? virtua(l|is)|e-?commerce|aplicativos?|apps?"
             + "|plataformas?|automac(ao|oes)|automatizac(ao|oes)|dashboards?|wordpress"
+            + "|(desenvolvimento de|desenvolver) (um )?plugins?"
             + "|bots?|chatbots?|robos?|scripts?|scraping|apis?|integrac(ao|oes)"
             + "|agentes? de ia|crm|area de membros|front-?end|back-?end)\\b");
-    private static final Pattern VIDEO_NO_TITULO = Pattern.compile("^videos?\\b|\\bvideos? (institucional|promocional)\\b");
+    private static final Pattern PEDIDO_VISUAL_NO_TITULO = Pattern.compile(
+        "^(videos?|design para|avatar falante)\\b|\\bvideos? (institucional|promocional)\\b");
+    private static final String MOTIVO_VISUAL = "fora do foco técnico: design, vídeo ou peça visual sem desenvolvimento";
 
     private EscopoAtendimentoGuard() {
     }
@@ -27,7 +30,11 @@ final class EscopoAtendimentoGuard {
         if (escopoAdministrativoContabil(texto)) {
             return Optional.of("fora do foco técnico: serviço administrativo, contábil ou fiscal");
         }
-        if (tituloPedeDesenvolvimento(projeto)) {
+        String titulo = normalizar(projeto != null ? projeto.getTitulo() : null);
+        if (PEDIDO_VISUAL_NO_TITULO.matcher(titulo).find()) {
+            return Optional.of(MOTIVO_VISUAL);
+        }
+        if (tituloPedeDesenvolvimento(titulo)) {
             return Optional.empty();
         }
         if (escopoTraducaoConteudo(texto) && !escopoTecnicoInternacionalizacao(texto)) {
@@ -37,16 +44,14 @@ final class EscopoAtendimentoGuard {
             return Optional.of("fora do foco técnico: marketing, campanha de anúncios ou social media");
         }
         if (escopoDesignConteudo(texto) && !entregaProgramacaoExplicita(texto)) {
-            return Optional.of("fora do foco técnico: design, vídeo ou peça visual sem desenvolvimento");
+            return Optional.of(MOTIVO_VISUAL);
         }
         return Optional.empty();
     }
 
     /** Título claro de desenvolvimento vence palavra solta na descrição ("PDF com meu logotipo"); a IA decide o resto. */
-    private static boolean tituloPedeDesenvolvimento(Projeto projeto) {
-        String titulo = normalizar(projeto != null ? projeto.getTitulo() : null);
+    private static boolean tituloPedeDesenvolvimento(String titulo) {
         return DESENVOLVIMENTO_NO_TITULO.matcher(titulo).find()
-            && !VIDEO_NO_TITULO.matcher(titulo).find()
             && !escopoMarketing(titulo)
             && !escopoTraducaoConteudo(titulo)
             && !escopoDesignConteudo(titulo);

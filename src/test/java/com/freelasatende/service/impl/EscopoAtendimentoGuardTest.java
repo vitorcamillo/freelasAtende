@@ -3,6 +3,7 @@ package com.freelasatende.service.impl;
 import com.freelasatende.model.entity.Projeto;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Optional;
@@ -58,6 +59,7 @@ class EscopoAtendimentoGuardTest {
         "Aplicativo Android de entregas com localização em tempo real",
         "Criação de Landingpage para uma escola",
         "Desenvolvimento de Loja Virtual Completa",
+        "Desenvolvimento de plugin para navegador",
         "Bot de scraping para extrair catálogo de produtos",
         "Script Python com Whisper para transcrever vídeos do Google Drive",
         "Automatização de rotinas com IA",
@@ -72,17 +74,24 @@ class EscopoAtendimentoGuardTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "Video de apresentação do sistema",
-        "Vídeo institucional para site",
-        "Produção de vídeo promocional do aplicativo",
-        "Banner e logotipo para site",
-        "Gestor de tráfego Meta Ads para loja virtual",
-        "Tradução de site para inglês",
-        "Avatar falante para série de histórias"
+    @CsvSource({
+        "Video de apresentação do sistema, design",
+        "Vídeo institucional para site, design",
+        "Produção de vídeo promocional do aplicativo, design",
+        "Banner e logotipo para site, design",
+        "Design para site, design",
+        "Gestor de tráfego Meta Ads para loja virtual, marketing",
+        "Tradução de site para inglês, tradução",
+        "Avatar falante para série de histórias, design"
     })
-    void tituloForaDoFocoContinuaBloqueado(String titulo) {
-        assertBloqueado(titulo, "Tenho logotipo e banner, uso Meta Ads e preciso de transcricao dos audios.");
+    void tituloForaDoFocoContinuaBloqueado(String titulo, String motivo) {
+        String bloqueio = EscopoAtendimentoGuard.motivoBloqueio(projeto(titulo, "Prazo de dez dias.")).orElseThrow();
+        assertTrue(bloqueio.startsWith("fora do foco técnico: " + motivo), bloqueio);
+    }
+
+    @Test
+    void siteComoDestinoDoBannerNaoIndicaDesenvolvimento() {
+        assertBloqueado("Design para site", "Criar um banner");
     }
 
     @Test
