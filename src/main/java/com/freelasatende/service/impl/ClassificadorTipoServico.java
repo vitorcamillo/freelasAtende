@@ -64,12 +64,12 @@ final class ClassificadorTipoServico {
 
     private static Optional<TipoServico> classificarTexto(String texto) {
         String normalizado = normalizar(texto);
-        List<TipoServico> tipos = citados(normalizado);
-        if (tipos.size() > 1) return Optional.empty();
+        // Ajuste e o servico pedido; site, app ou API no titulo so dizem onde ele acontece.
         if (AJUSTE.matcher(normalizado).find()) {
             // "Criar app para rastrear bugs" nao e ajuste: na duvida, o tipo fica indefinido.
             return CRIACAO.matcher(normalizado).find() ? Optional.empty() : Optional.of(TipoServico.AJUSTE);
         }
+        List<TipoServico> tipos = citados(normalizado);
         return tipos.size() == 1 ? Optional.of(tipos.get(0)) : Optional.empty();
     }
 }

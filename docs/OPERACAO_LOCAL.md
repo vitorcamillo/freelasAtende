@@ -28,7 +28,7 @@ Pelo Docker o navegador nunca conta como a propria maquina, mesmo no mesmo compu
 Com `LANCE99_ENABLED=true` (padrao), projeto aprovado no 99Freelas recebe lance com preco, prazo e texto proprio, no lugar de "Ja foi atendido?". `LANCE99_ENABLED=false` mais um restart volta a pergunta curta. As outras plataformas nao mudam.
 
 - Valor: media do site menos 10%. Sem media, usa o preco da tabela do tipo (ajuste, site, automacao, sistema, aplicativo). Nunca abaixo do piso, que so muda no codigo (`TipoServico`).
-- Titulo com mais de um tipo usa o de maior piso; sem tipo reconhecido, usa SITE.
+- Ajuste ou correcao usa AJUSTE, mesmo citando site, app ou API. Nos demais, titulo com mais de um tipo usa o de maior piso; sem tipo reconhecido, usa SITE.
 - Envio: sai sozinho em qualquer modo, inclusive `ENSINAMENTO`, sem aprovacao no Telegram (decisao do dono, 28/12/2026).
 - Pausa: com `LANCE99_RESERVA_CONEXOES` (50) conexoes ou menos, estoque nao lido, ou confirmacao de padrao suspeito nas ultimas 24h, nenhum lance sai e nada e perguntado. A checagem se repete a cada 10 minutos; reserva e padrao suspeito geram no maximo um aviso por dia.
 - Ajuste unico: de 24h (`LANCE99_REVISAO_HORAS`) a 72h depois, se a media surgiu, o valor muda uma vez e o Telegram avisa. Nao muda se o cliente ja respondeu ou se voce alterou o lance no site.

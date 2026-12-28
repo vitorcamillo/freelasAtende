@@ -30,7 +30,8 @@ class ClassificadorTipoServicoTest {
         "React Native com API,,,",
         "Integração de web app,,,",
         "Site com CRM,,,",
-        "Ajustes em site e aplicativo,,,",
+        "Ajustes em site e aplicativo,,,AJUSTE",
+        "Corrigir erro na integração do site,,,AJUSTE",
         "Automatização de contatos recebidos pelo site,,,",
         "Desenvolvimento de sites,,,SITE",
         "Migrar prototipo de app de manutenção,,,APLICATIVO",
@@ -55,7 +56,7 @@ class ClassificadorTipoServicoTest {
     @CsvSource({
         "React Native com API,APLICATIVO",
         "Site com CRM,SISTEMA",
-        "Ajustes em site e aplicativo,APLICATIVO",
+        "Ajustes em site e aplicativo,AJUSTE",
         "Automatização de contatos recebidos pelo site,AUTOMACAO",
         "Botão rápido,SITE",
         "'',SITE",
