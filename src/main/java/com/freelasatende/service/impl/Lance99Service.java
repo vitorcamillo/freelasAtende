@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Locale;
 
@@ -35,13 +36,13 @@ public class Lance99Service {
     private final MarketplaceAdapterRegistry registry;
     private final InteracaoRepository interacoes;
     private final ObjectProvider<TelegramService> telegram;
+    private final AvisoPausaLance99 avisoPausa;
 
     @Value("${lance99.enabled:false}")
     private boolean enabled;
     @Value("${lance99.reserva-conexoes:50}")
     private int reservaConexoes = 50;
     private volatile LocalDateTime pausadoAte;
-    private volatile LocalDateTime ultimoAviso;
 
     public boolean ativo(PlataformaFreela plataforma) {
         return enabled && plataforma == FREELAS_99;
@@ -80,7 +81,7 @@ public class Lance99Service {
                 TipoAcaoPendente.ENVIAR_PROPOSTA, StatusAcaoPendente.APROVADA);
             var estoque = registry.para(FREELAS_99).obterConexoesDisponiveis();
             if (emEnvio > 0 && estoque != null && estoque.getTotal() != null
-                && estoque.getTotal() - emEnvio >= reservaConexoes) {
+                && estoque.getTotal() - emEnvio >= reservaConexoes && !padraoSuspeitoRecente()) {
                 return true;
             }
         } catch (RuntimeException e) {
@@ -115,30 +116,32 @@ public class Lance99Service {
                 avisar("restam " + estoque.getTotal() + " conexoes, na reserva de " + reservaConexoes);
                 return true;
             }
-            LocalDateTime ontem = LocalDateTime.now().minusHours(24);
-            boolean suspeito = acoes.existsByPlataformaAndTipoAndStatusAndDataAtualizacaoAfterAndObservacaoUsuarioContainingIgnoreCase(
-                FREELAS_99, TipoAcaoPendente.ENVIAR_PROPOSTA, StatusAcaoPendente.ERRO,
-                ontem, PADRAO_SUSPEITO)
-                || interacoes.existsByPlataformaAndTipoAndDataAfterAndConteudoContaining(
-                    FREELAS_99, TipoInteracao.ERRO_SISTEMA, ontem, PADRAO_SUSPEITO);
-            if (suspeito) {
-                avisar("o site pediu confirmacao de padrao suspeito nas ultimas 24h");
-            }
-            return suspeito;
+            return padraoSuspeitoRecente();
         } catch (RuntimeException e) {
             log.warn("Lances pausados: consulta das travas falhou: {}", e.getClass().getSimpleName());
             return true;
         }
     }
 
+    private boolean padraoSuspeitoRecente() {
+        LocalDateTime ontem = LocalDateTime.now().minusHours(24);
+        boolean suspeito = acoes.existsByPlataformaAndTipoAndStatusAndDataAtualizacaoAfterAndObservacaoUsuarioContainingIgnoreCase(
+            FREELAS_99, TipoAcaoPendente.ENVIAR_PROPOSTA, StatusAcaoPendente.ERRO,
+            ontem, PADRAO_SUSPEITO)
+            || interacoes.existsByPlataformaAndTipoAndDataAfterAndConteudoContaining(
+                FREELAS_99, TipoInteracao.ERRO_SISTEMA, ontem, PADRAO_SUSPEITO);
+        if (suspeito) {
+            avisar("o site pediu confirmacao de padrao suspeito nas ultimas 24h");
+        }
+        return suspeito;
+    }
+
     /** So informa, no maximo uma vez por dia: nao ha nada para responder. */
     private void avisar(String motivo) {
         log.warn("Lances pausados: {}", motivo);
-        LocalDateTime agora = LocalDateTime.now();
-        if (ultimoAviso != null && ultimoAviso.isAfter(agora.minusHours(24))) {
+        if (!avisoPausa.reservar(Instant.now())) {
             return;
         }
-        ultimoAviso = agora;
         try {
             telegram.ifAvailable(t -> t.enviarNotificacao("Lances do 99Freelas pausados: " + motivo
                 + ". Voltam sozinhos quando normalizar; nao precisa responder."));

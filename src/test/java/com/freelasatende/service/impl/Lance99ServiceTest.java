@@ -9,13 +9,23 @@ import com.freelasatende.model.enums.TipoAcaoPendente;
 import com.freelasatende.repository.AcaoPendenteRepository;
 import com.freelasatende.service.interfaceServico.MarketplaceAdapter;
 import com.freelasatende.service.interfaceServico.TelegramService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import static com.freelasatende.model.enums.PlataformaFreela.FREELAS_99;
@@ -34,7 +44,21 @@ class Lance99ServiceTest {
     private final TelegramService telegram = mock(TelegramService.class);
     @SuppressWarnings("unchecked")
     private final ObjectProvider<TelegramService> provider = mock(ObjectProvider.class);
-    private final Lance99Service service = new Lance99Service(tabela, acoes, registry, interacoes, provider);
+    private final EmbeddedDatabase banco = new EmbeddedDatabaseBuilder().generateUniqueName(true)
+        .setType(EmbeddedDatabaseType.H2).build();
+    private final Lance99Service service = novaInstancia();
+
+    private Lance99Service novaInstancia() {
+        var aviso = new AvisoPausaLance99(new JdbcTemplate(banco));
+        aviso.preparar();
+        return new Lance99Service(tabela, acoes, registry, interacoes, provider, aviso);
+    }
+
+    @AfterEach
+    void fecharBanco() {
+        banco.shutdown();
+    }
+
     private final Projeto projeto = Projeto.builder().id(1L).plataforma(FREELAS_99).titulo("Site profissional").build();
 
     @BeforeEach
@@ -123,6 +147,61 @@ class Lance99ServiceTest {
         assertTrue(service.pausado(FREELAS_99));
         verify(adapter, times(3)).obterConexoesDisponiveis();
         verify(telegram).enviarNotificacao(anyString());
+    }
+
+    @Test
+    void padraoSuspeitoDuranteAvaliacaoImpedeEnvioMesmoComReserva() {
+        ReflectionTestUtils.setField(service, "enabled", true);
+        when(acoes.countByPlataformaAndTipoAndStatus(FREELAS_99, TipoAcaoPendente.ENVIAR_PROPOSTA,
+            StatusAcaoPendente.APROVADA)).thenReturn(1L);
+        assertFalse(service.pausado(FREELAS_99));
+        when(interacoes.existsByPlataformaAndTipoAndDataAfterAndConteudoContaining(eq(FREELAS_99),
+            eq(com.freelasatende.model.enums.TipoInteracao.ERRO_SISTEMA), any(), eq("padrao suspeito"))).thenReturn(true);
+        assertFalse(service.temReservaParaEnvio());
+        assertTrue(service.pausado(FREELAS_99));
+        verify(telegram).enviarNotificacao(contains("padrao suspeito"));
+    }
+
+    @Test
+    void reinicioPreservaAviso() {
+        when(adapter.obterConexoesDisponiveis()).thenReturn(ConexoesDisponiveis.builder().total(50).build());
+        ReflectionTestUtils.setField(service, "enabled", true);
+        assertTrue(service.pausado(FREELAS_99));
+        var reiniciado = novaInstancia();
+        ReflectionTestUtils.setField(reiniciado, "enabled", true);
+        assertTrue(reiniciado.pausado(FREELAS_99));
+        verify(telegram).enviarNotificacao(anyString());
+    }
+
+    @Test
+    void instanciasConcorrentesAvisamUmaVez() throws Exception {
+        var outra = novaInstancia();
+        ReflectionTestUtils.setField(service, "enabled", true);
+        ReflectionTestUtils.setField(outra, "enabled", true);
+        var barreira = new CyclicBarrier(2);
+        when(adapter.obterConexoesDisponiveis()).thenAnswer(invocation -> {
+            barreira.await(5, TimeUnit.SECONDS);
+            return ConexoesDisponiveis.builder().total(50).build();
+        });
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var primeira = pool.submit(() -> service.pausado(FREELAS_99));
+            var segunda = pool.submit(() -> outra.pausado(FREELAS_99));
+            assertTrue(primeira.get(10, TimeUnit.SECONDS));
+            assertTrue(segunda.get(10, TimeUnit.SECONDS));
+            verify(telegram).enviarNotificacao(anyString());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void liberaNovoAvisoApos24Horas() {
+        var aviso = new AvisoPausaLance99(new JdbcTemplate(banco));
+        var agora = Instant.now();
+        assertTrue(aviso.reservar(agora));
+        assertFalse(aviso.reservar(agora.plus(24, ChronoUnit.HOURS).minusMillis(1)));
+        assertTrue(aviso.reservar(agora.plus(24, ChronoUnit.HOURS)));
     }
 
     @Test
