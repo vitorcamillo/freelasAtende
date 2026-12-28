@@ -15,6 +15,22 @@ class AnonimizadorTextoTest {
     }
 
     @Test
+    void mascaraSobrenomeMinusculoSemApagarSaudacao() {
+        assertEquals("Oi, [cliente]! Oi, tudo certo?",
+            AnonimizadorTexto.mascarar("Oi, joao silva! Oi, tudo certo?"));
+    }
+
+    @Test
+    void naoAprendeLinksDeContatoOuPagamento() {
+        for (String link : new String[]{"https://paypal.me/fulano", "https://instagram.com/fulano",
+            "https://web.whatsapp.com/send?phone=5511999999999", "https://wa.link/abc123", "wa.link/abc123"}) {
+            String texto = AnonimizadorTexto.mascarar("Pode falar por aqui: " + link);
+            assertEquals("Pode falar por aqui: [contato]", texto);
+            assertFalse(AnonimizadorTexto.ensinavel(texto));
+        }
+    }
+
+    @Test
     void bloqueiaDadosEContatos() {
         assertEquals("[link] [contato] [documento] [documento] [contato] [contato]",
             AnonimizadorTexto.mascarar("www.example.invalid a@example.invalid 000.000.000-00 00000000000000 +55 (00) 90000-0000 @teste"));

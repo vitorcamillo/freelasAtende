@@ -3,6 +3,7 @@ package com.freelasatende.service.impl;
 import com.freelasatende.model.dto.ConversaResumo;
 import com.freelasatende.model.dto.MensagemConversa;
 import com.freelasatende.model.entity.Aprendizado;
+import com.freelasatende.repository.AcaoPendenteRepository;
 import com.freelasatende.repository.AprendizadoRepository;
 import com.freelasatende.repository.MensagemClienteRegistroRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,7 +19,8 @@ import static org.mockito.Mockito.*;
 class AprendizadoConversaServiceTest {
     private final AprendizadoRepository repo = mock(AprendizadoRepository.class);
     private final MensagemClienteRegistroRepository registros = mock(MensagemClienteRegistroRepository.class);
-    private final AprendizadoConversaService service = new AprendizadoConversaService(repo, registros);
+    private final AcaoPendenteRepository acoes = mock(AcaoPendenteRepository.class);
+    private final AprendizadoConversaService service = new AprendizadoConversaService(repo, registros, acoes);
     private final ConversaResumo conversa = ConversaResumo.builder().idConversa(3L).idProjeto(7L).nomeCliente("Lia").build();
     private final MensagemConversa minha = MensagemConversa.builder().id(1L).dataCriacaoMillis(1_800_000_000_000L).enviadaPorMim(true)
         .texto("Lia posso ajustar os campos do cadastro").build();
@@ -26,6 +28,17 @@ class AprendizadoConversaServiceTest {
     @BeforeEach
     void registrosAntigos() {
         when(registros.buscarInicioDosRegistros(any())).thenReturn(LocalDateTime.of(1960, 1, 1, 0, 0));
+    }
+
+    @Test
+    void adiaAprendizadoDuranteEnvioERetomaDepois() {
+        when(acoes.existsByPlataformaAndConversaIdAndStatusAndDataAtualizacaoGreaterThanEqual(
+            any(), eq(3L), eq(com.freelasatende.model.enums.StatusAcaoPendente.APROVADA), any()))
+            .thenReturn(true, false);
+        service.aprender(conversa, List.of(minha));
+        verifyNoInteractions(repo, registros);
+        service.aprender(conversa, List.of(minha));
+        verify(repo).save(any());
     }
 
     @Test

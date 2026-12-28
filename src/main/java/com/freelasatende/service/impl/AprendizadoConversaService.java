@@ -4,6 +4,7 @@ import com.freelasatende.model.dto.ConversaResumo;
 import com.freelasatende.model.dto.MensagemConversa;
 import com.freelasatende.model.entity.Aprendizado;
 import com.freelasatende.model.enums.*;
+import com.freelasatende.repository.AcaoPendenteRepository;
 import com.freelasatende.repository.AprendizadoRepository;
 import com.freelasatende.repository.MensagemClienteRegistroRepository;
 import com.freelasatende.util.AnonimizadorTexto;
@@ -29,6 +30,7 @@ public class AprendizadoConversaService {
     private static final long DATA_REAL_MINIMA = 1_577_836_800_000L;
     private final AprendizadoRepository aprendizados;
     private final MensagemClienteRegistroRepository registros;
+    private final AcaoPendenteRepository acoes;
 
     public void aprender(ConversaResumo conversa, List<MensagemConversa> mensagens) {
         if (conversa == null || conversa.getIdConversa() == null || mensagens == null) return;
@@ -43,6 +45,10 @@ public class AprendizadoConversaService {
         }
         if (visiveis.isEmpty()) return;
         var plataforma = PlataformaFreela.normalizar(conversa.getPlataforma());
+        // O envio pode estar visível na plataforma antes do registro ENVIADA.
+        if (acoes.existsByPlataformaAndConversaIdAndStatusAndDataAtualizacaoGreaterThanEqual(
+            plataforma, conversa.getIdConversa(), StatusAcaoPendente.APROVADA,
+            LocalDateTime.now().minusMinutes(ModoEnsinamentoPolicyServiceImpl.JANELA_APROVACAO_EM_CURSO_MINUTOS))) return;
         Long projeto = plataforma.idInterno(plataforma.idExterno(conversa.getIdProjeto()));
         boolean respondeu = visiveis.stream().anyMatch(m -> Boolean.FALSE.equals(m.getEnviadaPorMim()));
         var previews = registros.buscarPreviews(plataforma, conversa.getIdConversa(), projeto,

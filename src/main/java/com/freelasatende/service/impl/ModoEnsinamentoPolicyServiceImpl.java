@@ -20,7 +20,7 @@ import java.util.List;
 public class ModoEnsinamentoPolicyServiceImpl implements ModoEnsinamentoPolicyService {
 
     /** APROVADA mais antiga que isto e residuo de processo interrompido, nao envio em curso. */
-    private static final long JANELA_APROVACAO_EM_CURSO_MINUTOS = 30;
+    static final long JANELA_APROVACAO_EM_CURSO_MINUTOS = 30;
 
 
     private static final String PASSOU = "PASSOU";

@@ -6,9 +6,9 @@ import java.util.regex.Pattern;
 
 public final class AnonimizadorTexto {
     private static final Pattern LINK = Pattern.compile("(?i)(?:https?://|www\\.)\\S++"
-        + "|(?<![\\w@.-])(?:[a-z0-9-]{1,63}+\\.){0,4}[a-z0-9-]{2,63}+\\.(?:com|net|org|me|app|dev|io|br|co|site|online|store|shop)(?:\\.br)?(?![\\w-])(?:/\\S*+)?");
+        + "|(?<![\\w@.-])(?:[a-z0-9-]{1,63}+\\.){0,4}[a-z0-9-]{2,63}+\\.(?:com|net|org|me|app|dev|io|br|co|site|online|store|shop|link)(?:\\.br)?(?![\\w-])(?:/\\S*+)?");
     private static final Pattern LINK_CONTATO = Pattern.compile(
-        "(?i)(?:https?://)?(?:www\\.)?(?:wa\\.me|(?:api\\.|chat\\.)?whatsapp\\.com|t\\.me|telegram\\.me)/\\S++");
+        "(?i)(?:https?://)?(?:www\\.)?(?:wa\\.(?:me|link)|(?:[a-z0-9-]{1,63}+\\.)*whatsapp\\.com|t\\.me|telegram\\.me)/\\S++");
     private static final Pattern EMAIL = Pattern.compile("(?<![\\w.%+-])[\\w.%+-]++@[\\w.-]++", Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern DOCUMENTO = Pattern.compile(
         "(?<!\\d)(?:\\d{2}\\.?\\d{3}\\.?\\d{3}/?\\d{4}|\\d{3}\\.?\\d{3}\\.?\\d{3})-?\\d{2}(?!\\d)");
@@ -17,7 +17,7 @@ public final class AnonimizadorTexto {
     private static final Pattern PERFIL = Pattern.compile("@[\\p{L}\\d_.-]++");
     private static final Pattern SAUDACAO = Pattern.compile(
         "(?m)(^|(?<=[.!?]))(\\h*+(?iu:oi|ol[aá]|opa|bom dia|boa tarde|boa noite|obrigado|valeu)"
-        + "(?:,\\h*+|\\h++))\\p{L}++(?:\\h++(?:(?:d[aeo]s?|e)\\h++)?\\p{Lu}\\p{L}*+){0,3}(?=[,!.?]|$|(?i: tudo\\b))");
+        + "(?:,\\h*+|\\h++))(?!(?i:tudo)\\b)\\p{L}++(?:\\h++(?:(?:d[aeo]s?|e)\\h++)?(?:\\p{Lu}\\p{L}*+|\\p{Ll}++(?=[,!.?]))){0,3}(?=[,!.?]|$|(?i: tudo\\b))");
     private static final Pattern BLOQUEADO = Pattern.compile(
         "\\b(?:whatsapp|whats|wpp|zap|telegram|pix|telefone|celular|e-mail|email|instagram|por\\s++fora|paypal|"
         + "fora\\s++d[ao]\\s++(?:plataforma|site|workana|99\\s?freelas)|(?:por|via)\\s++transferencia|transferencia\\s++bancaria)\\b");
@@ -27,7 +27,8 @@ public final class AnonimizadorTexto {
     public static String mascarar(String texto, String... nomes) {
         if (texto == null) return "";
         String s = LINK.matcher(RedatorSegredos.mascarar(texto)).replaceAll(
-            link -> LINK_CONTATO.matcher(link.group()).matches() ? "[contato]" : "[link]");
+            link -> LINK_CONTATO.matcher(link.group()).matches()
+                || BLOQUEADO.matcher(normalizar(link.group())).find() ? "[contato]" : "[link]");
         s = EMAIL.matcher(s).replaceAll("[contato]");
         s = DOCUMENTO.matcher(s).replaceAll("[documento]");
         s = TELEFONE.matcher(s).replaceAll("[contato]");

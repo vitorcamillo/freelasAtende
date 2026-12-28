@@ -195,6 +195,9 @@ public interface AcaoPendenteRepository extends JpaRepository<AcaoPendente, Long
         @Param("aprovadaDesde") LocalDateTime aprovadaDesde
     );
 
+    boolean existsByPlataformaAndConversaIdAndStatusAndDataAtualizacaoGreaterThanEqual(
+        PlataformaFreela plataforma, Long conversaId, StatusAcaoPendente status, LocalDateTime desde);
+
     long countByPlataformaAndConversaIdAndStatus(
         PlataformaFreela plataforma,
         Long conversaId,
