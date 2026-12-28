@@ -57,6 +57,10 @@ async function fetchControle(url, options = {}) {
 
 async function fetchJson(url) {
     const response = await fetchControle(url, { headers: { "Accept": "application/json" } });
+    if (response.status === 503) {
+        const error = await response.json().catch(() => null);
+        if (error?.code === "SCHEMA_AUSENTE") throw new Error(error.message);
+    }
     if (!response.ok) throw new Error("HTTP " + response.status + " em " + url);
     return response.json();
 }

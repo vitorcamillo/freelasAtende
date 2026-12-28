@@ -30,6 +30,22 @@ function painel() {
     return { context, elements, document, events, streams, storage, run };
 }
 
+test("start-safe preserva a criação das tabelas do perfil local-h2", () => {
+    const script = readFileSync(new URL("../../../scripts/start-safe.sh", import.meta.url), "utf8");
+    assert.match(script, /spring-boot\.run\.profiles=local-h2/);
+    assert.doesNotMatch(script, /--spring\.jpa\.hibernate\.ddl-auto=none/);
+});
+
+test("operações exibe o aviso de schema ausente no painel", async () => {
+    const { context, elements } = painel();
+    const message = "Painel em modo degradado. Faltam tabelas no banco de dados.";
+    context.fetch = async () => ({
+        ok: false, status: 503, json: async () => ({ code: "SCHEMA_AUSENTE", message })
+    });
+    await context.loadOps();
+    assert.ok(elements.opsAlertList.innerHTML.includes(message));
+});
+
 test("polling mantém rascunho, seleção e foco apenas na mesma ação", async () => {
     const { context, elements, document } = painel();
     let action = { id: 1, perguntaParaUsuario: "Dúvida" };

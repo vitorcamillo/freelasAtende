@@ -8,6 +8,7 @@ import com.freelasatende.service.impl.SystemHealthTracker;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -22,6 +23,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -216,6 +218,18 @@ public class GlobalExceptionHandler {
         }
 
         String errorId = UUID.randomUUID().toString().substring(0, 8);
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if ("GET".equals(request.getMethod())
+                && (path.startsWith("/api/dashboard/") || path.equals("/api/controle/overview"))
+                && NestedExceptionUtils.getMostSpecificCause(ex) instanceof SQLException sql
+                && (sql.getErrorCode() == 42102 || sql.getErrorCode() == 42103 || sql.getErrorCode() == 42104)) {
+            // H2: tabela ausente, inclusive quando o banco ainda está vazio.
+            String message = "Painel em modo degradado. Faltam tabelas no banco de dados.";
+            healthTracker.registrarErro("SISTEMA", errorId, message);
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(ErrorResponse.builder()
+                .errorId(errorId).code("SCHEMA_AUSENTE").message(message)
+                .timestamp(LocalDateTime.now()).path(request.getRequestURI()).build());
+        }
         log.error("[{}] Erro inesperado em {}: {}", errorId, request.getRequestURI(), ex.getMessage(), ex);
 
         healthTracker.registrarErro("SISTEMA", errorId, ex.getMessage());

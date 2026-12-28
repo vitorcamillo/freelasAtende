@@ -4,6 +4,9 @@ import com.freelasatende.exception.TransicaoInvalidaException;
 import com.freelasatende.model.dto.ErrorResponse;
 import com.freelasatende.service.impl.SystemHealthTracker;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -20,8 +23,23 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class GlobalExceptionHandlerTest {
+
+    @Test
+    void painelInformaSchemaAusenteNoH2SemExporSql() {
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:;MODE=PostgreSQL"));
+        var handler = new GlobalExceptionHandler(new SystemHealthTracker());
+        var request = new MockHttpServletRequest("GET", "/api/dashboard/resumo");
+        var erro = assertThrows(DataAccessException.class,
+            () -> jdbc.queryForList("select * from configuracoes"));
+
+        var resposta = handler.handleGeneric(erro, request);
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, resposta.getStatusCode());
+        assertEquals("SCHEMA_AUSENTE", resposta.getBody().getCode());
+        assertEquals("Painel em modo degradado. Faltam tabelas no banco de dados.", resposta.getBody().getMessage());
+    }
 
     @Test
     void rotaInexistenteNaoContaComoErroOperacional() {

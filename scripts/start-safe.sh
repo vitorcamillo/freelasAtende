@@ -27,7 +27,7 @@ rm -f "$PID_FILE"
 : > "$LOG_FILE"
 
 tmux new-session -d -s "$SESSION_NAME" \
-  "cd '$ROOT_DIR' && REAL_WRITE_ENABLED=false REAL_WRITE_SIMULATE=false TELEGRAM_SIMULATE=true MODO_DEFAULT=ENSINAMENTO SCHEDULING_ENABLED=false IA_FALLBACK_WHEN_MISSING_KEY=false ML_LAB_REAL_IA_ENABLED=true SERVER_PORT='$PORT' mvn spring-boot:run -Dspring-boot.run.profiles=local-h2 -Dspring-boot.run.arguments='--server.port=$PORT --scheduling.enabled=false --spring.jpa.hibernate.ddl-auto=none --spring.jpa.open-in-view=false --real.write.enabled=false --real.write.simulate=false --telegram.simulate=true --sistema.modo-padrao=ENSINAMENTO --ia.fallback-when-missing-key=false --ml-lab.real-ia-enabled=true' >> '$LOG_FILE' 2>&1"
+  "cd '$ROOT_DIR' && REAL_WRITE_ENABLED=false REAL_WRITE_SIMULATE=false TELEGRAM_SIMULATE=true MODO_DEFAULT=ENSINAMENTO SCHEDULING_ENABLED=false IA_FALLBACK_WHEN_MISSING_KEY=false ML_LAB_REAL_IA_ENABLED=true SERVER_PORT='$PORT' mvn spring-boot:run -Dspring-boot.run.profiles=local-h2 -Dspring-boot.run.arguments='--server.port=$PORT --scheduling.enabled=false --spring.jpa.open-in-view=false --real.write.enabled=false --real.write.simulate=false --telegram.simulate=true --sistema.modo-padrao=ENSINAMENTO --ia.fallback-when-missing-key=false --ml-lab.real-ia-enabled=true' >> '$LOG_FILE' 2>&1"
 
 tmux display-message -p -t "$SESSION_NAME" "#{pane_pid}" > "$PID_FILE"
 {
