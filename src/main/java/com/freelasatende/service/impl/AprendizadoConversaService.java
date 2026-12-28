@@ -51,8 +51,11 @@ public class AprendizadoConversaService {
             LocalDateTime.now().minusMinutes(ModoEnsinamentoPolicyServiceImpl.JANELA_APROVACAO_EM_CURSO_MINUTOS))) return;
         Long projeto = plataforma.idInterno(plataforma.idExterno(conversa.getIdProjeto()));
         boolean respondeu = visiveis.stream().anyMatch(m -> Boolean.FALSE.equals(m.getEnviadaPorMim()));
+        // Texto igual a um rascunho do bot nunca e palavra do dono. Envio sem confirmacao termina em ERRO com o
+        // rascunho PENDENTE ou DESCARTADA, e mesmo assim a mensagem pode estar na conversa.
         var previews = registros.buscarPreviews(plataforma, conversa.getIdConversa(), projeto,
-            List.of(StatusMensagemCliente.ENVIADA))
+            List.of(StatusMensagemCliente.ENVIADA, StatusMensagemCliente.SIMULADA,
+                StatusMensagemCliente.PENDENTE, StatusMensagemCliente.DESCARTADA))
             .stream().map(AnonimizadorTexto::chave).filter(s -> !s.isEmpty()).toList();
         String prefixo = "plataforma:" + plataforma.key() + "|conversa:" + conversa.getIdConversa() + "|mensagem:";
         Set<String> existentes = Set.of();

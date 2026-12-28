@@ -50,13 +50,22 @@ class AprendizadoConversaServiceTest {
     }
 
     @Test
-    void percorreTodoHistoricoEmLotesEConsultaSomenteEnviosConfirmados() {
+    void envioSemConfirmacaoNaoViraPalavraDoDono() {
+        // Incerto encerra a acao em ERRO e descarta o rascunho, mas a mensagem pode ter chegado ao cliente.
+        for (var status : com.freelasatende.model.enums.StatusMensagemCliente.values()) {
+            clearInvocations(repo);
+            doAnswer(i -> i.<java.util.Collection<?>>getArgument(3).contains(status) ? List.of(minha.getTexto()) : List.of())
+                .when(registros).buscarPreviews(any(), any(), any(), any());
+            service.aprender(conversa, List.of(minha));
+            verify(repo, times("BLOQUEADA".equals(status.name()) ? 1 : 0)).save(any());
+        }
+    }
+
+    @Test
+    void percorreTodoHistoricoEmLotes() {
         var mensagens = java.util.stream.LongStream.rangeClosed(1, 125)
             .mapToObj(id -> MensagemConversa.builder().id(id).enviadaPorMim(true)
                 .dataCriacaoMillis(1_800_000_000_000L + id).texto(minha.getTexto()).build()).toList();
-        when(registros.buscarPreviews(any(), any(), any(), any())).thenAnswer(i ->
-            i.getArgument(3).equals(List.of(com.freelasatende.model.enums.StatusMensagemCliente.ENVIADA))
-                ? List.of() : List.of(minha.getTexto()));
         service.aprender(conversa, mensagens);
         verify(repo, times(3)).buscarChavesExistentes(argThat(c -> c.size() <= 60));
         verify(repo, times(125)).save(any());
