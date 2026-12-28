@@ -5,8 +5,16 @@ import com.freelasatende.model.entity.Projeto;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 final class EscopoAtendimentoGuard {
+
+    private static final Pattern DESENVOLVIMENTO_NO_TITULO = Pattern.compile(
+        "\\b(sistemas?|softwares?|sites?|websites?|landing( ?pages?)?|lojas? virtua(l|is)|e-?commerce|aplicativos?|apps?"
+            + "|plataformas?|automac(ao|oes)|automatizac(ao|oes)|dashboards?|wordpress"
+            + "|bots?|chatbots?|robos?|scripts?|scraping|apis?|integrac(ao|oes)"
+            + "|agentes? de ia|crm|area de membros|front-?end|back-?end)\\b");
+    private static final Pattern VIDEO_NO_TITULO = Pattern.compile("^videos?\\b|\\bvideos? (institucional|promocional)\\b");
 
     private EscopoAtendimentoGuard() {
     }
@@ -16,11 +24,14 @@ final class EscopoAtendimentoGuard {
         if (texto.isBlank()) {
             return Optional.empty();
         }
-        if (escopoTraducaoConteudo(texto) && !escopoTecnicoInternacionalizacao(texto)) {
-            return Optional.of("fora do foco técnico: tradução, revisão ou conteúdo");
-        }
         if (escopoAdministrativoContabil(texto)) {
             return Optional.of("fora do foco técnico: serviço administrativo, contábil ou fiscal");
+        }
+        if (tituloPedeDesenvolvimento(projeto)) {
+            return Optional.empty();
+        }
+        if (escopoTraducaoConteudo(texto) && !escopoTecnicoInternacionalizacao(texto)) {
+            return Optional.of("fora do foco técnico: tradução, revisão ou conteúdo");
         }
         if (escopoMarketing(texto) && !entregaProgramacaoExplicita(texto)) {
             return Optional.of("fora do foco técnico: marketing, campanha de anúncios ou social media");
@@ -29,6 +40,16 @@ final class EscopoAtendimentoGuard {
             return Optional.of("fora do foco técnico: design, vídeo ou peça visual sem desenvolvimento");
         }
         return Optional.empty();
+    }
+
+    /** Título claro de desenvolvimento vence palavra solta na descrição ("PDF com meu logotipo"); a IA decide o resto. */
+    private static boolean tituloPedeDesenvolvimento(Projeto projeto) {
+        String titulo = normalizar(projeto != null ? projeto.getTitulo() : null);
+        return DESENVOLVIMENTO_NO_TITULO.matcher(titulo).find()
+            && !VIDEO_NO_TITULO.matcher(titulo).find()
+            && !escopoMarketing(titulo)
+            && !escopoTraducaoConteudo(titulo)
+            && !escopoDesignConteudo(titulo);
     }
 
     private static boolean escopoMarketing(String texto) {
