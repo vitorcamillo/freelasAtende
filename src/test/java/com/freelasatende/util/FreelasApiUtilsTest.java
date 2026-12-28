@@ -123,6 +123,27 @@ class FreelasApiUtilsTest {
     }
 
     @Test
+    void saldoUsaNumeroFinalDoMovimento() {
+        String texto = "Total no Estoque 28/12/2026 1 conexão adicionada 42 499 27/12/2026 2 conexões usadas 497";
+        assertEquals(499, FreelasApiUtils.extractConnectionStock(texto).getTotal());
+    }
+
+    @Test
+    void paginacaoNaoViraSaldoDoUnicoMovimento() {
+        String texto = "Total no Estoque 28/12/2026 1 conexão adicionada ";
+        assertNull(FreelasApiUtils.extractConnectionStock(texto + "1 2 3").getTotal());
+        assertNull(FreelasApiUtils.extractConnectionStock(texto + "<footer>4 5 6</footer>").getTotal());
+        assertEquals(499, FreelasApiUtils.extractConnectionStock(texto + "499 1 2 3").getTotal());
+    }
+
+    @Test
+    void quantidadeDeOutraAdicaoNaoViraSaldo() {
+        String texto = "Total no Estoque 28/12/2026 1 conexão adicionada 10 conexões adicionadas";
+        assertEquals(499, FreelasApiUtils.extractConnectionStock(texto + " 499").getTotal());
+        assertNull(FreelasApiUtils.extractConnectionStock(texto).getTotal());
+    }
+
+    @Test
     void saldoAceitaMovimentoDeUso() {
         String linha = "<tr><td>28/12/2026 03:56:15</td><td>Projeto: #1</td><td>2 conexões usadas</td><td>48</td></tr>";
         assertEquals(48, FreelasApiUtils.extractConnectionStock(HISTORICO.formatted(linha)).getTotal());

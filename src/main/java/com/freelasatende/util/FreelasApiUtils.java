@@ -29,11 +29,11 @@ public final class FreelasApiUtils {
     private static final Pattern TOTAL_PATTERN =
         Pattern.compile("(\\d+)\\s+conex(?:oes|ões)?\\s+(?:disponiveis|disponíveis)");
 
-    // O historico comeca pelo movimento mais novo: vai da primeira data ate a segunda (ou o fim do texto).
+    // No texto sem marcacao, a proxima data ou a paginacao encerra o primeiro movimento.
     private static final Pattern MOVIMENTO_MAIS_NOVO_PATTERN = Pattern.compile(
-        "total no estoque\\s+(\\d{2}/\\d{2}/\\d{4}.*?)(?=\\s\\d{2}/\\d{2}/\\d{4}\\s|$)");
+        "total no estoque\\s+(\\d{2}/\\d{2}/\\d{4}.*?)(?=\\s(?:\\d{2}/\\d{2}/\\d{4}|pagina(?:cao)?|1 2 3)\\b|$)");
     private static final Pattern SALDO_DO_MOVIMENTO_PATTERN =
-        Pattern.compile("\\d+\\s+conex(?:ao|oes)\\s+[a-z]+\\s+(\\d{1,9})(?!\\S)");
+        Pattern.compile("\\d+\\s+conex(?:ao|oes)\\s+[a-z]+\\b.*\\s+(\\d{1,9})$");
 
     private FreelasApiUtils() {
     }
@@ -94,7 +94,9 @@ public final class FreelasApiUtils {
             return ConexoesDisponiveis.builder().build();
         }
 
-        String text = Jsoup.parse(html).text();
+        var document = Jsoup.parse(html);
+        document.select("footer, nav, tfoot, .pagination, .paginacao").remove();
+        String text = document.text();
         String normalized = Normalizer.normalize(text, Normalizer.Form.NFD)
             .replaceAll("\\p{M}", "")
             .toLowerCase();
