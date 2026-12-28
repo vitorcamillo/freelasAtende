@@ -289,7 +289,8 @@ final class AvaliadorIaAvaliacaoHelper {
             || texto.contains("biometr")
             || texto.contains("tribunal")
             || texto.contains("dados juridicos")
-            || texto.contains("processo judicial");
+            || texto.contains("processo judicial")
+            || texto.contains("processos judiciais");
     }
 
     private static boolean temBloqueadorForte(String textoNormalizado, boolean freela99) {

@@ -25,7 +25,8 @@ class EscopoPorPalavraInteiraTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"Criar logo", "Robô MT5 em mql5", "Firmware para ESP32", "Sistema com biometria",
-        "Robô para consultar processo judicial", "Automação do PJE", "Automação com n8n para hardware", "Robô de trading com Kotlin"})
+        "Robô para consultar processo judicial", "Robô para consultar processos judiciais",
+        "Automação do PJE", "Automação com n8n para hardware", "Robô de trading com Kotlin"})
     void bloqueia(String titulo) {
         assertFalse(capaz(titulo, "SIM"));
     }
