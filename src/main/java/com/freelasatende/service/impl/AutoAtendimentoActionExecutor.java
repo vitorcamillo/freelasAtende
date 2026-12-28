@@ -175,7 +175,7 @@ final class AutoAtendimentoActionExecutor {
         aposEnvio(acao, "marcar o projeto", () -> hooks.marcarProjetoComoAprovado(
             plataforma, payload.getProjetoId(), payload.getTituloProjeto(), acao.getModoOrigem()));
         aposEnvio(acao, "registrar a interacao", () -> hooks.registrarInteracao(projeto, TipoInteracao.PROPOSTA_ENVIADA,
-            "Proposta enviada após aprovação humana", acao.getModoOrigem()));
+            "Proposta enviada", acao.getModoOrigem()));
         aposEnvio(acao, "registrar o envio", () -> hooks.registrarEnvioCliente(
             plataforma, payload.getProjetoId(), null, TipoAcaoPendente.ENVIAR_PROPOSTA, payload.getMensagem()));
     }
@@ -259,7 +259,7 @@ final class AutoAtendimentoActionExecutor {
             plataforma, payload.getProjetoId(), payload.getTituloProjeto(), acao.getModoOrigem()));
         aposEnvio(acao, "registrar a interacao", () -> hooks.registrarInteracao(
             plataforma, payload.getProjetoId(), payload.getTituloProjeto(), TipoInteracao.DUVIDA_CLARIFICADA,
-            "Pergunta enviada ao cliente após aprovação humana", acao.getModoOrigem()));
+            "Pergunta enviada ao cliente", acao.getModoOrigem()));
         aposEnvio(acao, "registrar o envio", () -> hooks.registrarEnvioCliente(
             plataforma, payload.getProjetoId(), null, TipoAcaoPendente.ENVIAR_PERGUNTA, payload.getMensagem()));
     }

@@ -27,6 +27,22 @@ final class ClassificadorTipoServico {
     private static final Pattern SITE = palavras(
         "sites?|websites?|landing pages?|lading pages?|wordpress|paginas?|blog|loja virtual|e-commerce|institucional");
 
+    private static final List<Pattern> SINAIS = List.of(
+        palavras("painel|dashboard|area administrativa"),
+        palavras("login|cadastro de usuarios?|area do cliente"),
+        palavras("pagamentos?|gateway|checkout|assinaturas?"),
+        palavras("agendamentos?|agenda|reservas?"),
+        palavras("importacao|importar|uploads?|exportacao|exportar"),
+        palavras("tempo real|notificacoes"),
+        palavras("relatorios?|graficos?"),
+        palavras("integracao|integracoes|apis?|webhooks?"),
+        palavras("perfis|permissoes|multiusuario|multi-tenant"),
+        palavras("offline|sincronizacao"),
+        palavras("chat"),
+        palavras("mapas?|geolocalizacao|rastreamento"),
+        palavras("3d|webgl|realidade aumentada"),
+        palavras("estoque|financeiro|crm|erp"));
+
     private ClassificadorTipoServico() {
     }
 
@@ -36,10 +52,23 @@ final class ClassificadorTipoServico {
         return classificarTexto(p.getTitulo());
     }
 
-    /** Tipo para o preco: com mais de um citado vale o de maior piso; sem nenhum, SITE. */
-    static TipoServico referencia(Projeto p) {
-        return classificar(p).orElseGet(() -> citados(normalizar(p == null ? null : p.getTitulo())).stream()
-            .max(Comparator.comparing(TipoServico::piso)).orElse(TipoServico.SITE));
+    static TipoServico referencia(Projeto p, boolean comMedia) {
+        if (p == null) return TipoServico.SITE;
+        TipoServico base = classificar(p).orElseGet(() -> {
+            var tipos = citados(normalizar(p.getTitulo()));
+            if (comMedia && tipos.contains(TipoServico.SITE) && !tipos.contains(TipoServico.APLICATIVO)) {
+                return TipoServico.SITE;
+            }
+            return tipos.stream().max(Comparator.comparing(TipoServico::piso)).orElse(TipoServico.SITE);
+        });
+        if (comMedia || (base != TipoServico.SITE && base != TipoServico.AUTOMACAO)) return base;
+
+        String texto = normalizar((p.getTitulo() + " " + p.getDescricao()).replaceAll("<[^>]+>", " "));
+        int grupos = 0;
+        for (Pattern sinal : SINAIS) {
+            if (sinal.matcher(texto).find() && ++grupos == 4) return TipoServico.SISTEMA;
+        }
+        return base;
     }
 
     private static List<TipoServico> citados(String normalizado) {

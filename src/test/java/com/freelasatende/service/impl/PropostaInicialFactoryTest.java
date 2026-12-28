@@ -52,7 +52,10 @@ class PropostaInicialFactoryTest {
         clearInvocations(acoes);
         AbordagemAdiada.adiarLance(acoes, projeto, ModoSistema.LIVRE, semPagina);
         verify(acoes).save(argThat(AbordagemAdiada::recuperavel));
-        AbordagemAdiada.adiarLance(acoes, projeto, ModoSistema.LIVRE, semPagina);
+        verify(lance, never()).avisarFalha(any(), any());
+        doThrow(semPagina).when(lance).sugerir(projeto);
+        assertThrows(MarketplaceAdapterException.class, () -> fabrica.criar(projeto, ModoSistema.LIVRE));
+        verify(lance).avisarFalha(eq(projeto), contains("Pagina de lance indisponivel"));
         verify(acoes).save(argThat(a -> !AbordagemAdiada.recuperavel(a)));
         assertEquals(AbordagemAdiada.LIMITE_LOCAL, AbordagemAdiada.motivo(new LimiteDiarioLocalException("limite")));
     }

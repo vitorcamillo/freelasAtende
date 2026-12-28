@@ -53,6 +53,20 @@ class DatabaseSchemaInitializer implements ApplicationRunner {
     }
 
     static void criarEsquemaLances(JdbcTemplate db) {
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS resultados_lance (
+                projeto_id BIGINT PRIMARY KEY,
+                titulo VARCHAR(255) NOT NULL,
+                valor DECIMAL(12,2) NOT NULL,
+                media DECIMAL(12,2) NULL,
+                situacao VARCHAR(20) NOT NULL,
+                enviado_em DATETIME(6) NOT NULL,
+                conferido_em DATETIME(6) NOT NULL,
+                encerrado_em DATETIME(6) NULL,
+                respondido BOOLEAN NOT NULL,
+                INDEX idx_resultados_envio (enviado_em)
+            )
+            """);
         adicionarColunaSeAusente(db, "acoes_pendentes", "lance_revisado_em",
             "ALTER TABLE acoes_pendentes ADD COLUMN lance_revisado_em DATETIME(6) NULL");
         adicionarColunaSeAusente(db, "propostas", "prazo_dias",

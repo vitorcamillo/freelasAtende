@@ -179,5 +179,8 @@ logging:
 lance99:
   enabled: ${LANCE99_ENABLED:true}
   reserva-conexoes: ${LANCE99_RESERVA_CONEXOES:50}
-  revisao-horas: ${LANCE99_REVISAO_HORAS:24}
+  revisao-horas: ${LANCE99_REVISAO_HORAS:1}
+  resultado-ms: ${LANCE99_RESULTADO_MS:1800000}
+  # Perfil publico no 99Freelas: diz se o vencedor do projeto somos nos.
+  perfil: ${LANCE99_PERFIL:vitor-camillo}
   verificacao-ms: ${LANCE99_VERIFICACAO_MS:1800000}

@@ -292,20 +292,12 @@ final class AvaliadorIaAvaliacaoHelper {
     }
 
     private static boolean temBloqueadorForte(String textoNormalizado) {
-        return contemPalavra(textoNormalizado, "n8n")
-            || contemPalavra(textoNormalizado, "make com")
-            || contemPalavra(textoNormalizado, "automacao (?:no |com )?make")
-            || contemPalavra(textoNormalizado, "integromat")
-            || contemPalavra(textoNormalizado, "chatwoot")
-            || contemPalavra(textoNormalizado, "mql5")
+        // n8n, Make, Chatwoot e app nativo sao atendidos (decisao do dono, 28/12/2026).
+        return contemPalavra(textoNormalizado, "mql5")
             || contemPalavra(textoNormalizado, "mt5")
             || contemPalavra(textoNormalizado, "metatrader")
             || contemPalavra(textoNormalizado, "esp32")
             || contemPalavra(textoNormalizado, "arduino")
-            || contemPalavra(textoNormalizado, "kotlin")
-            || contemPalavra(textoNormalizado, "swift")
-            || contemPalavra(textoNormalizado, "android nativo")
-            || contemPalavra(textoNormalizado, "ios nativo")
             || contemPalavra(textoNormalizado, "precatorio")
             || contemPalavra(textoNormalizado, "pje")
             || contemPalavra(textoNormalizado, "e-saj")

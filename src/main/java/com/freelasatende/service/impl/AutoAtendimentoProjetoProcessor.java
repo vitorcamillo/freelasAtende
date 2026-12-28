@@ -57,6 +57,8 @@ class AutoAtendimentoProjetoProcessor {
 
     private final AvaliadorIaService avaliadorIaService;
     private final MarketplaceAdapterRegistry marketplaceAdapterRegistry;
+    private static final String LIMITE_DIARIO = "limite diario de conexoes atingido";
+
     private final ProjetoRepository projetoRepository;
     private final InteracaoRepository interacaoRepository;
     private final AcaoPendenteRepository acaoPendenteRepository;
@@ -90,9 +92,9 @@ class AutoAtendimentoProjetoProcessor {
     void processarProjetoInterno(Projeto projeto, ModoSistema modo, boolean reavaliacaoExplicita) {
         PlataformaProjetoHelper.normalizarProjeto(projeto);
         try {
-            if (limiteConexoesBloqueia(projeto)) {
-                log.info("Abordagem inicial do projeto {} aguardando renovacao do limite diario de conexoes",
-                    projeto.getId());
+            String espera = motivoDaEspera(projeto);
+            if (espera != null) {
+                log.info("Projeto {} em espera: {}", projeto.getId(), espera);
                 return;
             }
 
@@ -290,19 +292,24 @@ class AutoAtendimentoProjetoProcessor {
         throw ultimaFalha != null ? ultimaFalha : new IllegalStateException("Falha ao enriquecer projeto");
     }
 
-    private boolean limiteConexoesBloqueia(Projeto projeto) {
+    /** Nulo quando o projeto pode seguir. */
+    private String motivoDaEspera(Projeto projeto) {
         // Em qualquer modo: sem conexao o projeto so aguarda a renovacao do limite;
         // a checagem de modo nao entra aqui para a abordagem nao virar pendencia.
         if (!realWriteEnabled) {
-            return false;
+            return null;
         }
         PlataformaFreela plataforma = PlataformaProjetoHelper.plataformaOuPadrao(projeto);
         // Circuito remoto por plataforma (ex.: Workana nao passa pelo gate local de conexoes).
-        if (gerenciadorConexoes.limiteRemotoAtivo(plataforma) || hooks.lancePausado(plataforma)) {
-            return true;
+        if (gerenciadorConexoes.limiteRemotoAtivo(plataforma)) {
+            return LIMITE_DIARIO;
+        }
+        if (hooks.lancePausado(plataforma)) {
+            return "lances do 99Freelas pausados por protecao da conta";
         }
         MarketplaceAdapter adapter = marketplaceAdapterRegistry.para(plataforma);
-        return adapter.capabilities().conexoes() && !gerenciadorConexoes.temConexoesDisponiveis();
+        return adapter.capabilities().conexoes() && !gerenciadorConexoes.temConexoesDisponiveis()
+            ? LIMITE_DIARIO : null;
     }
 
     /**

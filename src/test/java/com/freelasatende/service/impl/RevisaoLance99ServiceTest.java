@@ -58,7 +58,7 @@ class RevisaoLance99ServiceTest {
     }
 
     private void lote(AcaoPendente... itens) {
-        when(acoes.buscarLancesParaRevisar(FREELAS_99, agora.minusHours(72), agora.minusHours(24),
+        when(acoes.buscarLancesParaRevisar(FREELAS_99, agora.minusHours(72), agora.minusHours(1),
             PageRequest.of(0, 100))).thenReturn(List.of(itens));
     }
 
@@ -80,7 +80,7 @@ class RevisaoLance99ServiceTest {
         for (int i = 0; i < primeira.length; i++) primeira[i] = acao(i + 1L, null);
         lote(primeira);
         var ultima = acao(101L, null);
-        when(acoes.buscarLancesParaRevisar(FREELAS_99, agora.minusHours(72), agora.minusHours(24),
+        when(acoes.buscarLancesParaRevisar(FREELAS_99, agora.minusHours(72), agora.minusHours(1),
             PageRequest.of(1, 100))).thenReturn(List.of(ultima));
         for (int i = 0; i < 6; i++) service.revisar(agora);
         verify(adapter).lerPaginaLance(argThat(p -> p.getId().equals(101L)));
@@ -95,14 +95,14 @@ class RevisaoLance99ServiceTest {
     }
 
     @Test
-    void semMediaSoReleAPaginaDepoisDeSeisHoras() throws Exception {
+    void semMediaSoReleAPaginaDepoisDeDuasHoras() throws Exception {
         pagina(null, "900");
         var item = acao(1L, null);
         when(acoes.buscarLancesParaRevisar(any(), any(), any(), any())).thenReturn(List.of(item));
         service.revisar(agora);
-        service.revisar(agora.plusHours(5));
+        service.revisar(agora.plusHours(1));
         verify(adapter, times(1)).lerPaginaLance(any());
-        service.revisar(agora.plusHours(6));
+        service.revisar(agora.plusHours(2));
         verify(adapter, times(2)).lerPaginaLance(any());
     }
 
@@ -192,6 +192,17 @@ class RevisaoLance99ServiceTest {
         pagina("980", "900");
         service.revisar(agora);
         verify(adapter).melhorarProposta(any(), any());
+    }
+
+    @Test
+    void tipoIndefinidoAjustaPeloMercadoSemEnsinarATabela() throws Exception {
+        var payload = PropostaPayload.builder().projetoId(1L).projetoIdExterno(1L).tituloProjeto("Site com painel")
+            .urlProjeto("/site").valorProposto(new BigDecimal("3500")).mensagem("Texto").prazoDias(7).build();
+        lote(AcaoPendente.builder().id(1L).projetoId(1L).payloadJson(mapper.writeValueAsString(payload)).build());
+        pagina("308.92", "3500");
+        service.revisar(agora);
+        verify(adapter).melhorarProposta(any(), argThat(p -> p.getValorProposto().compareTo(SITE.piso()) == 0));
+        verify(tabela, never()).registrarMedia(any(), any(), any());
     }
 
     @Test

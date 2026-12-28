@@ -5,6 +5,7 @@ import com.freelasatende.model.dto.ConversaResumo;
 import com.freelasatende.model.dto.MensagemConversa;
 import com.freelasatende.model.entity.Cliente;
 import com.freelasatende.model.dto.PaginaLance;
+import com.freelasatende.model.enums.SituacaoLance;
 import com.freelasatende.model.entity.Projeto;
 import com.freelasatende.model.entity.Proposta;
 import com.freelasatende.model.enums.PlataformaFreela;
@@ -60,6 +61,11 @@ class Freelas99MarketplaceAdapter implements MarketplaceAdapter {
     @Override
     public PaginaLance lerPaginaLance(Projeto projeto) {
         return scraperService.lerPaginaLance(projeto);
+    }
+
+    @Override
+    public SituacaoLance lerSituacaoLance(Projeto projeto, String perfil) {
+        return scraperService.lerSituacaoLance(projeto, perfil);
     }
 
     @Override

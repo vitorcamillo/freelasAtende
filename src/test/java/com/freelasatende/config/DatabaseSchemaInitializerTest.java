@@ -44,6 +44,8 @@ class DatabaseSchemaInitializerTest {
                 () -> db.execute("INSERT INTO aprendizados (id, chave_origem) VALUES (4, 'a')"));
             db.execute("INSERT INTO medias_lance (projeto_id, tipo, media, coletada_em) VALUES (1, 'SITE', 100, NOW())");
             db.execute("INSERT INTO precos_referencia (tipo, valor, amostras, atualizado_em) VALUES ('SITE', 100, 1, NOW())");
+            db.execute("INSERT INTO resultados_lance (projeto_id, titulo, valor, situacao, enviado_em, conferido_em, respondido) "
+                + "VALUES (1, 'Site', 900, 'ABERTO', NOW(), NOW(), FALSE)");
         }
     }
 

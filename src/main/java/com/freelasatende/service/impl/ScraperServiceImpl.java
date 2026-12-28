@@ -7,6 +7,7 @@ import com.freelasatende.model.dto.ConversaResumo;
 import com.freelasatende.model.dto.MensagemConversa;
 import com.freelasatende.model.entity.Cliente;
 import com.freelasatende.model.dto.PaginaLance;
+import com.freelasatende.model.enums.SituacaoLance;
 import com.freelasatende.model.entity.Projeto;
 import com.freelasatende.model.entity.Proposta;
 import com.freelasatende.service.interfaceServico.AutenticacaoService;
@@ -269,7 +270,8 @@ public class ScraperServiceImpl implements ScraperService {
                     response != null ? response.statusCode() : null);
                 return null;
             }
-            if (!lanceApareceNaPagina(projeto, nova ? null : proposta.getValorProposto())) {
+            if (!Freelas99LancePayload.lanceApareceNaPagina(() -> lerPaginaLance(projeto),
+                nova ? null : proposta.getValorProposto(), projeto.getId())) {
                 throw FalhaDePost.incerto(FREELAS_99);
             }
 
@@ -284,15 +286,12 @@ public class ScraperServiceImpl implements ScraperService {
         }
     }
 
-    /** O site pode responder 200 sem registrar o lance; so a pagina prova. Sem conseguir ler, fica incerto. */
-    private boolean lanceApareceNaPagina(Projeto projeto, java.math.BigDecimal esperado) {
+    @Override
+    public SituacaoLance lerSituacaoLance(Projeto projeto, String perfil) {
         try {
-            var pagina = lerPaginaLance(projeto);
-            return pagina.temProposta() && (esperado == null || pagina.ofertaAtual() != null
-                && pagina.ofertaAtual().compareTo(esperado.setScale(2, java.math.RoundingMode.HALF_UP)) == 0);
-        } catch (RuntimeException e) {
-            log.warn("Lance do projeto {} enviado, mas a pagina nao pode ser conferida", projeto.getId());
-            return false;
+            return Freelas99ResultadoParser.parse(fazerGet(urlBase() + "/project/projeto-" + projeto.getId()), perfil);
+        } catch (Exception e) {
+            throw FalhaDePost.transporte(FREELAS_99, false, e);
         }
     }
 

@@ -252,19 +252,19 @@ class AvaliadorIaServiceImplTest {
     }
 
     @Test
-    @DisplayName("Deve manter automacao n8n fora da abordagem inicial automatica")
-    void deveManterAutomacaoN8nForaDaAbordagemInicialAutomatica() throws Exception {
+    @DisplayName("Deve atender automacao com n8n quando a IA aceita")
+    void deveAtenderAutomacaoComN8n() throws Exception {
         when(iaProvider.enviar(anyString(), anyInt()))
             .thenReturn("SIM - integracao tecnicamente possivel");
 
         Projeto projeto = Projeto.builder()
             .id(1014L)
-            .titulo("Automacoes RD Station com n8n")
-            .descricao("Criar automacoes do CRM RD Station utilizando n8n.")
+            .titulo("Automacao de WhatsApp com n8n")
+            .descricao("Criar fluxo de atendimento no WhatsApp utilizando n8n e Chatwoot.")
             .categoria("Web, Mobile & Software")
             .build();
 
-        assertFalse(avaliadorIaService.avaliarProjeto(projeto).isCapaz());
+        assertTrue(avaliadorIaService.avaliarProjeto(projeto).isCapaz());
     }
 
     @Test

@@ -66,6 +66,22 @@ class ClassificadorTipoServicoTest {
     })
     void referencia(String titulo, TipoServico esperado) {
         Projeto projeto = titulo == null ? null : Projeto.builder().titulo(titulo).build();
-        assertEquals(esperado, ClassificadorTipoServico.referencia(projeto));
+        assertEquals(esperado, ClassificadorTipoServico.referencia(projeto, false));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "SITE DE RIFA COM PAINEL URGENTE,,SISTEMA,SITE",
+        "Aplicativo com API,,APLICATIVO,APLICATIVO",
+        "Visualizador web 3D,Importação de modelos.<br/>Troca em tempo real.<br/>Painel simples,SISTEMA,SITE",
+        "Site institucional,Login painel dashboard chat,SITE,SITE",
+        "Corrigir site,Login painel chat mapas estoque,AJUSTE,AJUSTE",
+        "Automação,Login painel chat mapas,SISTEMA,AUTOMACAO",
+        "Aplicativo,Login painel chat mapas,APLICATIVO,APLICATIVO"
+    })
+    void referenciaPorEscopo(String titulo, String descricao, TipoServico semMedia, TipoServico comMedia) {
+        Projeto projeto = Projeto.builder().titulo(titulo).descricao(descricao).build();
+        assertEquals(semMedia, ClassificadorTipoServico.referencia(projeto, false));
+        assertEquals(comMedia, ClassificadorTipoServico.referencia(projeto, true));
     }
 }

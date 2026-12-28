@@ -5,6 +5,7 @@ import com.freelasatende.model.entity.Proposta;
 import com.freelasatende.model.enums.ModoSistema;
 import com.freelasatende.repository.AcaoPendenteRepository;
 import com.freelasatende.service.interfaceServico.AvaliadorIaService;
+import com.freelasatende.util.RedatorSegredos;
 import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor
@@ -18,8 +19,8 @@ final class PropostaInicialFactory {
         try {
             return criar(projeto, usarLance);
         } catch (RuntimeException e) {
-            if (usarLance) {
-                AbordagemAdiada.adiarLance(acoes, projeto, modo, e);
+            if (usarLance && AbordagemAdiada.adiarLance(acoes, projeto, modo, e)) {
+                lance99.avisarFalha(projeto, RedatorSegredos.mensagemSegura(e));
             }
             throw e;
         }

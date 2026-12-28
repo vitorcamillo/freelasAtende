@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.freelasatende.model.enums.PlataformaFreela.FREELAS_99;
 
@@ -42,6 +43,7 @@ public class Lance99Service {
     private boolean enabled;
     @Value("${lance99.reserva-conexoes:50}")
     private int reservaConexoes = 50;
+    private final AtomicInteger falhasDeLeitura = new AtomicInteger();
     private volatile LocalDateTime pausadoAte;
 
     public boolean ativo(PlataformaFreela plataforma) {
@@ -61,7 +63,8 @@ public class Lance99Service {
                 log.warn("Falha ao registrar media do projeto {}: {}", projeto.getId(), e.getClass().getSimpleName());
             }
         }
-        TipoServico referencia = ClassificadorTipoServico.referencia(projeto);
+        TipoServico referencia = ClassificadorTipoServico.referencia(projeto,
+            pagina.media() != null && pagina.media().signum() > 0);
         var lance = CalculadoraLance.calcular(referencia, pagina.media(), pagina.duracaoMediaDias(),
             tabela.precoAtual(referencia), new BigDecimal("50"));
         String origem = lance.origem().startsWith("media")
@@ -105,15 +108,29 @@ public class Lance99Service {
         return pausar;
     }
 
-    private boolean deveParar() {
+    private Integer lerSaldo() {
         try {
             var estoque = registry.para(FREELAS_99).obterConexoesDisponiveis();
-            if (estoque == null || estoque.getTotal() == null) {
-                log.warn("Lances pausados: estoque de conexoes nao lido");
+            if (estoque != null && estoque.getTotal() != null) return estoque.getTotal();
+            log.warn("Lances pausados: estoque de conexoes nao lido");
+        } catch (RuntimeException e) {
+            log.warn("Lances pausados: consulta das travas falhou: {}", e.getClass().getSimpleName());
+        }
+        return null;
+    }
+
+    private boolean deveParar() {
+        try {
+            Integer saldo = lerSaldo();
+            if (saldo == null) {
+                if (falhasDeLeitura.incrementAndGet() >= 3) {
+                    avisar("nao consigo ler o saldo de conexoes do site");
+                }
                 return true;
             }
-            if (estoque.getTotal() <= reservaConexoes) {
-                avisar("restam " + estoque.getTotal() + " conexoes, na reserva de " + reservaConexoes);
+            falhasDeLeitura.set(0);
+            if (saldo <= reservaConexoes) {
+                avisar("restam " + saldo + " conexoes, na reserva de " + reservaConexoes);
                 return true;
             }
             return padraoSuspeitoRecente();
@@ -134,6 +151,16 @@ public class Lance99Service {
             avisar("o site pediu confirmacao de padrao suspeito nas ultimas 24h");
         }
         return suspeito;
+    }
+
+    void avisarFalha(Projeto projeto, String detalhe) {
+        try {
+            String titulo = projeto.getTitulo() == null ? "projeto " + projeto.getId() : projeto.getTitulo();
+            telegram.ifAvailable(t -> t.enviarNotificacao(
+                "Lance nao enviado no 99Freelas: " + titulo + " | motivo: " + detalhe));
+        } catch (RuntimeException e) {
+            log.warn("Falha ao avisar lance nao enviado no Telegram");
+        }
     }
 
     /** So informa, no maximo uma vez por dia: nao ha nada para responder. */

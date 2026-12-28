@@ -43,21 +43,21 @@ public class RevisaoLance99Service {
     private final HistoricoService historico;
     private final TelegramService telegram;
     private final ObjectMapper mapper;
-    /** Sem media ainda: a mesma pagina so e relida depois de 6 h. */
+    /** Sem media ainda: a mesma pagina so e relida depois de 2 h. */
     private final Map<Long, LocalDateTime> conferidas = new ConcurrentHashMap<>();
 
     @Value("${real.write.enabled:false}")
     private boolean escritaReal;
 
-    @Value("${lance99.revisao-horas:24}")
-    private int revisaoHoras = 24;
+    @Value("${lance99.revisao-horas:1}")
+    private int revisaoHoras = 1;
 
     /** Vale em qualquer modo, inclusive ENSINAMENTO: decisao do dono, como no envio do lance. */
     public void revisar(LocalDateTime agora) {
         if (!escritaReal || !lance99.ativo(FREELAS_99)) {
             return;
         }
-        conferidas.values().removeIf(em -> !em.isAfter(agora.minusHours(6)));
+        conferidas.values().removeIf(em -> !em.isAfter(agora.minusHours(2)));
         var lote = new ArrayList<AcaoPendente>(20);
         for (int pagina = 0; lote.size() < 20; pagina++) {
             var candidatas = acoes.buscarLancesParaRevisar(FREELAS_99, agora.minusHours(72),
@@ -83,10 +83,6 @@ public class RevisaoLance99Service {
     private void revisarAcao(AcaoPendente acao, LocalDateTime agora) throws Exception {
         var payload = mapper.readValue(acao.getPayloadJson(), PropostaPayload.class);
         var tipo = payload.getTipoServico();
-        if (tipo == null) {
-            acoes.reivindicarRevisaoDoLance(acao.getId(), agora);
-            return;
-        }
         var projeto = Projeto.builder().id(payload.getProjetoId()).idExterno(payload.getProjetoIdExterno())
             .titulo(payload.getTituloProjeto()).urlProjeto(payload.getUrlProjeto()).plataforma(FREELAS_99).build();
         MarketplaceAdapter adapter = registry.para(FREELAS_99);
@@ -95,7 +91,11 @@ public class RevisaoLance99Service {
         if (media == null) {
             return;
         }
-        tabela.registrarMedia(projeto.getId(), tipo, media);
+        // Tipo indefinido no titulo: ajusta o lance, mas nao ensina a tabela de precos.
+        TipoServico referencia = tipo != null ? tipo : ClassificadorTipoServico.referencia(projeto, true);
+        if (tipo != null) {
+            tabela.registrarMedia(projeto.getId(), tipo, media);
+        }
         var atual = payload.getValorProposto();
         if (payload.getMediaMercado() != null || !pagina.temProposta() || pagina.ofertaAtual() == null
             || atual == null || pagina.ofertaAtual().compareTo(atual) != 0
@@ -107,7 +107,7 @@ public class RevisaoLance99Service {
             return;
         }
 
-        var novo = CalculadoraLance.calcular(tipo, media, null, tabela.precoAtual(tipo), BigDecimal.valueOf(50)).valor();
+        var novo = CalculadoraLance.calcular(referencia, media, null, tabela.precoAtual(referencia), BigDecimal.valueOf(50)).valor();
         // A reivindicacao fica gravada mesmo se o envio perder a confirmacao.
         if (acoes.reivindicarRevisaoDoLance(acao.getId(), agora) != 1
             || novo.subtract(atual).abs().compareTo(atual.multiply(new BigDecimal("0.02"))) < 0) {

@@ -205,16 +205,45 @@ class Lance99ServiceTest {
     }
 
     @Test
-    void estoqueNaoLidoPausaSemAviso() {
+    void estoqueNaoLidoAvisaNaTerceiraFalhaSemRepetir() {
         ReflectionTestUtils.setField(service, "enabled", true);
         when(adapter.obterConexoesDisponiveis()).thenReturn(new ConexoesDisponiveis()).thenReturn(null)
             .thenThrow(new IllegalStateException());
-        for (int i = 0; i < 3; i++) {
+        for (int i = 1; i <= 4; i++) {
             ReflectionTestUtils.setField(service, "pausadoAte", null);
             assertTrue(service.pausado(FREELAS_99));
+            if (i <= 2) verifyNoInteractions(telegram);
+            else verify(telegram).enviarNotificacao(contains("nao consigo ler o saldo de conexoes do site"));
         }
-        verify(adapter, times(3)).obterConexoesDisponiveis();
+        verify(adapter, times(4)).obterConexoesDisponiveis();
+    }
+
+    @Test
+    void leituraComSucessoZeraFalhas() {
+        ReflectionTestUtils.setField(service, "enabled", true);
+        when(adapter.obterConexoesDisponiveis()).thenReturn(null, null,
+            ConexoesDisponiveis.builder().total(51).build(), null, null);
+        for (int i = 1; i <= 5; i++) {
+            ReflectionTestUtils.setField(service, "pausadoAte", null);
+            assertEquals(i != 3, service.pausado(FREELAS_99));
+        }
         verifyNoInteractions(telegram);
+    }
+
+    @Test
+    void avisaFalhaComTituloOuIdEMotivo() {
+        service.avisarFalha(projeto, "prazo invalido");
+        verify(telegram).enviarNotificacao("Lance nao enviado no 99Freelas: Site profissional | motivo: prazo invalido");
+        projeto.setTitulo(null);
+        service.avisarFalha(projeto, "erro");
+        verify(telegram).enviarNotificacao("Lance nao enviado no 99Freelas: projeto 1 | motivo: erro");
+    }
+
+    @Test
+    void avisoDeFalhaNaoPropagaErroDoTelegram() {
+        doThrow(new IllegalStateException()).when(telegram).enviarNotificacao(anyString());
+        assertDoesNotThrow(() -> service.avisarFalha(projeto, "erro"));
+        verify(telegram).enviarNotificacao(anyString());
     }
 
     @Test

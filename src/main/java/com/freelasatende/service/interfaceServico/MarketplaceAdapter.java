@@ -4,6 +4,7 @@ import com.freelasatende.model.dto.ConexoesDisponiveis;
 import com.freelasatende.model.dto.ConversaResumo;
 import com.freelasatende.model.dto.MensagemConversa;
 import com.freelasatende.model.dto.PaginaLance;
+import com.freelasatende.model.enums.SituacaoLance;
 import com.freelasatende.model.entity.Cliente;
 import com.freelasatende.model.entity.Projeto;
 import com.freelasatende.model.entity.Proposta;
@@ -37,6 +38,10 @@ public interface MarketplaceAdapter {
     /** Le media, prazo e lance atual na pagina de lance do projeto. */
     default PaginaLance lerPaginaLance(Projeto projeto) {
         throw new UnsupportedOperationException("Pagina de lance nao suportada");
+    }
+
+    default SituacaoLance lerSituacaoLance(Projeto projeto, String perfil) {
+        throw new UnsupportedOperationException("Resultado de lance nao suportado");
     }
 
     /** Altera o lance ja enviado neste projeto. */

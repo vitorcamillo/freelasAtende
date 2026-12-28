@@ -63,19 +63,21 @@ final class AbordagemAdiada {
 
     /**
      * A leitura da pagina ou o texto do lance falhou antes de existir acao. A avaliacao ja gravou uma interacao
-     * conclusiva; sem este registro o projeto nunca mais seria tentado.
+     * conclusiva; sem este registro o projeto nunca mais seria tentado. Devolve true quando desistiu do projeto.
      */
-    static void adiarLance(AcaoPendenteRepository repositorio, Projeto projeto, ModoSistema modo, RuntimeException erro) {
+    static boolean adiarLance(AcaoPendenteRepository repositorio, Projeto projeto, ModoSistema modo, RuntimeException erro) {
         if (ReivindicacaoPerdidaException.naCadeia(erro)
             || Lance99Service.JA_EXISTE.equals(erro.getMessage())) {
-            return;
+            return false;
         }
         String motivo = motivo(erro);
+        boolean desistiu = false;
         if (motivo == null) {
             // Pagina sem formulario ou IA sem texto pode ser definitivo: cada nova tentativa custa uma avaliacao.
-            motivo = repositorio.countByPlataformaAndProjetoIdAndTipoAndStatusIn(
+            desistiu = repositorio.countByPlataformaAndProjetoIdAndTipoAndStatusIn(
                 PlataformaProjetoHelper.plataformaOuPadrao(projeto), projeto.getId(), TipoAcaoPendente.ENVIAR_PROPOSTA,
-                List.of(StatusAcaoPendente.ERRO)) < TENTATIVAS_SEM_CAUSA_CONHECIDA ? SEM_REDE
+                List.of(StatusAcaoPendente.ERRO)) >= TENTATIVAS_SEM_CAUSA_CONHECIDA;
+            motivo = !desistiu ? SEM_REDE
                 : "Lance nao enviado depois de varias tentativas; projeto encerrado.";
         }
         LocalDateTime agora = LocalDateTime.now();
@@ -83,6 +85,7 @@ final class AbordagemAdiada {
             .projetoId(projeto.getId()).tituloProjeto(projeto.getTitulo()).tipo(TipoAcaoPendente.ENVIAR_PROPOSTA)
             .status(StatusAcaoPendente.ERRO).modoOrigem(modo).resumo("Lance adiado antes do envio").payloadJson("{}")
             .observacaoUsuario(motivo).dataCriacao(agora).dataAtualizacao(agora).build());
+        return desistiu;
     }
 
     static boolean recuperavel(AcaoPendente acao) {

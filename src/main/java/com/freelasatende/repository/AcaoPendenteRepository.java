@@ -270,6 +270,22 @@ public interface AcaoPendenteRepository extends JpaRepository<AcaoPendente, Long
         org.springframework.data.domain.Pageable limite
     );
 
+    @Query("select a from AcaoPendente a where a.plataforma = :plataforma "
+        + "and a.tipo = com.freelasatende.model.enums.TipoAcaoPendente.ENVIAR_PROPOSTA "
+        + "and a.status = com.freelasatende.model.enums.StatusAcaoPendente.EXECUTADA "
+        + "and a.dataAtualizacao >= :de "
+        + "and a.payloadJson like '%\"prazoDias\":%' and a.payloadJson not like '%\"prazoDias\":null%' "
+        + "and not exists (select r.projetoId from ResultadoLance r where r.projetoId = a.projetoId "
+        + "and (r.situacao <> com.freelasatende.model.enums.SituacaoLance.ABERTO "
+        + "or r.conferidoEm > :conferidoAntesDe)) "
+        + "order by a.dataAtualizacao, a.id")
+    List<AcaoPendente> buscarLancesSemResultado(
+        @Param("plataforma") PlataformaFreela plataforma,
+        @Param("de") LocalDateTime de,
+        @Param("conferidoAntesDe") LocalDateTime conferidoAntesDe,
+        org.springframework.data.domain.Pageable limite
+    );
+
     /** 1 = esta execucao ficou com a revisao; 0 = o lance ja foi revisado. */
     @Modifying(clearAutomatically = true)
     @Transactional

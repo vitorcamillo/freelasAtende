@@ -191,8 +191,8 @@ class AutoAtendimentoProjetoHandler {
         aposEnvio(acao, "registrar o envio no historico", () -> hooks.registrarInteracao(projeto,
             TipoInteracao.PROJETO_APROVADO,
             realWriteEnabled
-                ? "Candidatura inicial curta enviada automaticamente"
-                : "Candidatura inicial curta simulada automaticamente",
+                ? "Proposta enviada automaticamente"
+                : "Proposta simulada automaticamente",
             modo));
     }
 
@@ -227,6 +227,9 @@ class AutoAtendimentoProjetoHandler {
         log.warn("Proposta automatica sem envio confirmado; projeto={} plataforma={} tipo={} novaTentativa={} erro={}",
             projeto.getId(), PlataformaProjetoHelper.plataformaOuPadrao(projeto), tipo, motivoAdiamento != null, detalhe);
         log.debug("Stacktrace da falha de proposta automatica do projeto {}", projeto.getId(), erro);
+        if (motivoAdiamento == null && lance99 != null && lance99.ativo(projeto.getPlataforma())) {
+            lance99.avisarFalha(projeto, detalhe);
+        }
     }
 
     private void descartarRascunhosSemInterromper(AcaoPendente acao) {

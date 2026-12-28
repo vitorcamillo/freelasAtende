@@ -15,6 +15,7 @@ import java.util.Map;
 import static com.freelasatende.model.enums.PlataformaFreela.FREELAS_99;
 import static com.freelasatende.service.impl.MarketplaceAdapterErrorType.OPERACAO_INDISPONIVEL;
 
+@lombok.extern.slf4j.Slf4j
 final class Freelas99LancePayload {
 
     private Freelas99LancePayload() {
@@ -72,5 +73,17 @@ final class Freelas99LancePayload {
             : 0);
         payload.put("confirmarAcao", false);
         return payload;
+    }
+
+    /** O site pode responder 200 sem registrar o lance; so a pagina prova. Sem conseguir ler, fica incerto. */
+    static boolean lanceApareceNaPagina(java.util.function.Supplier<PaginaLance> leitura, BigDecimal esperado, Long id) {
+        try {
+            var pagina = leitura.get();
+            return pagina.temProposta() && (esperado == null || pagina.ofertaAtual() != null
+                && pagina.ofertaAtual().compareTo(esperado.setScale(2, java.math.RoundingMode.HALF_UP)) == 0);
+        } catch (RuntimeException e) {
+            log.warn("Lance do projeto {} enviado, mas a pagina nao pode ser conferida", id);
+            return false;
+        }
     }
 }
