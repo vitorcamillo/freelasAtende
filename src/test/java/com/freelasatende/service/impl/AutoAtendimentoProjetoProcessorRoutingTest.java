@@ -29,6 +29,28 @@ import static org.mockito.Mockito.when;
 
 class AutoAtendimentoProjetoProcessorRoutingTest {
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void escolhaDoLance99(boolean ativo) throws Exception {
+        var plataforma = PlataformaFreela.FREELAS_99;
+        var adapter = mock(MarketplaceAdapter.class);
+        when(adapter.plataforma()).thenReturn(plataforma);
+        when(adapter.capabilities()).thenReturn(new MarketplaceCapabilities(
+            true, true, true, true, false, false, false));
+        var avaliador = mock(AvaliadorIaService.class);
+        when(avaliador.avaliarProjeto(any())).thenReturn(AvaliacaoResultado.builder().capaz(true).build());
+        var hooks = mock(AutoAtendimentoProjetoProcessor.Hooks.class);
+        var projeto = Projeto.builder().id(plataforma.idInterno(20L)).idExterno(20L)
+            .plataforma(plataforma).titulo("Site").foiProcessado(false).build();
+        when(hooks.enriquecerProjeto(projeto)).thenReturn(projeto);
+        when(hooks.usarLance(plataforma)).thenReturn(ativo);
+
+        processor(adapter, avaliador, hooks).processarProjetoInterno(projeto, ModoSistema.REGULAR, false);
+
+        verify(hooks, org.mockito.Mockito.times(ativo ? 1 : 0)).criarPropostaProjeto(projeto, ModoSistema.REGULAR);
+        verify(hooks, org.mockito.Mockito.times(ativo ? 0 : 1)).criarAbordagemInicialProjeto(projeto, ModoSistema.REGULAR);
+    }
+
     @Test
     void plataformaSemPerguntaMasComPropostaVaiDiretoParaCandidaturaPendente() throws Exception {
         MarketplaceAdapter adapter = mock(MarketplaceAdapter.class);

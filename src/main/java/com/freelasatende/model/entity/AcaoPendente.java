@@ -71,6 +71,10 @@ public class AcaoPendente {
     @Column(name = "observacao_usuario", columnDefinition = "TEXT")
     private String observacaoUsuario;
 
+    /** Trava da revisao unica do lance; so muda pelo UPDATE atomico do repositorio. */
+    @Column(name = "lance_revisado_em")
+    private LocalDateTime lanceRevisadoEm;
+
     @PrePersist
     @PreUpdate
     @PostLoad

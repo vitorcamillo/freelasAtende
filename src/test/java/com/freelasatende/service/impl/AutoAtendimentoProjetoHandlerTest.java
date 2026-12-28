@@ -42,14 +42,33 @@ class AutoAtendimentoProjetoHandlerTest {
     private final GerenciadorConexoesService gerenciadorConexoes = mock(GerenciadorConexoesService.class);
     private final AutoAtendimentoProjetoHandler.Hooks hooks = mock(AutoAtendimentoProjetoHandler.Hooks.class);
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void lance99RespeitaAprovacaoComEscritaReal(boolean aprovar) throws Exception {
+        var plataforma = PlataformaFreela.FREELAS_99;
+        var projeto = projeto(plataforma, 90L, "Site");
+        var proposta = Proposta.builder().valorProposto(new BigDecimal("900")).mensagem("Entrega do site")
+            .prazoDias(7).exigeAprovacao(aprovar).origemValor("tabela SITE").build();
+        var acao = AcaoPendente.builder().plataforma(plataforma).projetoId(projeto.getId())
+            .tipo(TipoAcaoPendente.ENVIAR_PROPOSTA).status(StatusAcaoPendente.PENDENTE).build();
+        when(hooks.criarOuRecuperarAcaoProjeto(eq(projeto), eq(TipoAcaoPendente.ENVIAR_PROPOSTA),
+            argThat(r -> r.contains("tabela SITE | Prazo: 7 dias")), any(), any(), any())).thenReturn(acao);
+        handler(plataforma, true, false).tratarProposta(projeto, proposta, ModoSistema.REGULAR);
+        verify(hooks, never()).temMargemParaGastarConexao(any());
+        verify(hooks, org.mockito.Mockito.times(aprovar ? 1 : 0)).notificarAcaoPendente(acao);
+        verify(hooks, org.mockito.Mockito.times(aprovar ? 0 : 1)).executarAcao(acao);
+        assertEquals(aprovar ? StatusAcaoPendente.PENDENTE : StatusAcaoPendente.EXECUTADA, acao.getStatus());
+        assertEquals(Boolean.TRUE, projeto.getFoiProcessado());
+        verify(projetoRepository).save(projeto);
+    }
+
     @Test
     void candidaturaInicialCurtaComEscritaRealEhExecutadaSemPendenciaHumana() throws Exception {
         AutoAtendimentoProjetoHandler handler = handler(PlataformaFreela.UPWORK, true, false);
         Projeto projeto = projeto(PlataformaFreela.UPWORK, 91L, "API Python");
         Proposta proposta = Proposta.builder()
             .valorProposto(new BigDecimal("100"))
-            .mensagem("Ja foi atendido?")
-            .build();
+            .mensagem("Ja foi atendido?").build();
         when(hooks.criarOuRecuperarAcaoProjeto(
             eq(projeto), eq(TipoAcaoPendente.ENVIAR_PROPOSTA), any(), any(), eq("Ja foi atendido?"),
             eq(ModoSistema.REGULAR)
@@ -76,15 +95,13 @@ class AutoAtendimentoProjetoHandlerTest {
         Projeto projeto = projeto(PlataformaFreela.UPWORK, 93L, "API Go");
         Proposta proposta = Proposta.builder()
             .valorProposto(new BigDecimal("150"))
-            .mensagem("Proposta tecnica completa com escopo, prazo e entregaveis bem definidos.")
-            .build();
+            .mensagem("Proposta tecnica completa com escopo, prazo e entregaveis bem definidos.").build();
         AcaoPendente acao = AcaoPendente.builder()
             .id(501L)
             .plataforma(PlataformaFreela.UPWORK)
             .projetoId(projeto.getId())
             .tipo(TipoAcaoPendente.ENVIAR_PROPOSTA)
-            .status(StatusAcaoPendente.PENDENTE)
-            .build();
+            .status(StatusAcaoPendente.PENDENTE).build();
         when(hooks.criarOuRecuperarAcaoProjeto(
             eq(projeto), eq(TipoAcaoPendente.ENVIAR_PROPOSTA), any(), any(), eq(proposta.getMensagem()),
             eq(ModoSistema.REGULAR)
@@ -107,14 +124,12 @@ class AutoAtendimentoProjetoHandlerTest {
         Projeto projeto = projeto(PlataformaFreela.FREELANCER, 92L, "Projeto preferencial");
         Proposta proposta = Proposta.builder()
             .valorProposto(new BigDecimal("250"))
-            .mensagem("Proposta tecnica completa com escopo, prazo e entregaveis bem definidos.")
-            .build();
+            .mensagem("Proposta tecnica completa com escopo, prazo e entregaveis bem definidos.").build();
         AcaoPendente acao = AcaoPendente.builder()
             .plataforma(PlataformaFreela.FREELANCER)
             .projetoId(projeto.getId())
             .tipo(TipoAcaoPendente.ENVIAR_PROPOSTA)
-            .status(StatusAcaoPendente.PENDENTE)
-            .build();
+            .status(StatusAcaoPendente.PENDENTE).build();
         when(hooks.criarOuRecuperarAcaoProjeto(
             eq(projeto), eq(TipoAcaoPendente.ENVIAR_PROPOSTA), any(), any(), eq(proposta.getMensagem()),
             eq(ModoSistema.REGULAR)
@@ -168,8 +183,7 @@ class AutoAtendimentoProjetoHandlerTest {
             .plataforma(plataforma)
             .projetoId(projeto.getId())
             .tipo(TipoAcaoPendente.ENVIAR_PERGUNTA)
-            .status(StatusAcaoPendente.PENDENTE)
-            .build();
+            .status(StatusAcaoPendente.PENDENTE).build();
         when(hooks.criarOuRecuperarAcaoProjeto(
             eq(projeto),
             eq(TipoAcaoPendente.ENVIAR_PERGUNTA),
@@ -329,8 +343,7 @@ class AutoAtendimentoProjetoHandlerTest {
             .tipo(TipoAcaoPendente.ENVIAR_PERGUNTA)
             .status(StatusAcaoPendente.ERRO)
             .resumo("Abordagem inicial automatica | Ja foi atendido?")
-            .observacaoUsuario("Envio automatico nao executado por recusa definitiva do marketplace.")
-            .build();
+            .observacaoUsuario("Envio automatico nao executado por recusa definitiva do marketplace.").build();
 
         when(acaoPendenteRepository.findByPlataformaAndProjetoIdAndTipoAndStatusOrderByDataCriacaoDesc(
             plataforma,
@@ -364,16 +377,14 @@ class AutoAtendimentoProjetoHandlerTest {
             .projetoId(projeto.getId())
             .tipo(TipoAcaoPendente.ENVIAR_PERGUNTA)
             .status(StatusAcaoPendente.PENDENTE)
-            .tituloProjeto(projeto.getTitulo())
-            .build();
+            .tituloProjeto(projeto.getTitulo()).build();
         AcaoPendente pendenteDuplicado = AcaoPendente.builder()
             .id(12L)
             .plataforma(plataforma)
             .projetoId(projeto.getId())
             .tipo(TipoAcaoPendente.ENVIAR_PERGUNTA)
             .status(StatusAcaoPendente.PENDENTE)
-            .tituloProjeto(projeto.getTitulo())
-            .build();
+            .tituloProjeto(projeto.getTitulo()).build();
 
         when(acaoPendenteRepository.findByPlataformaAndProjetoIdAndTipoAndStatusOrderByDataCriacaoDesc(
             plataforma,
@@ -470,17 +481,9 @@ class AutoAtendimentoProjetoHandlerTest {
         when(adapter.capabilities()).thenReturn(
             new MarketplaceCapabilities(true, false, true, false, false, consomeConexoes, false));
 
-        return new AutoAtendimentoProjetoHandler(
-            objectMapper,
-            acaoPendenteRepository,
-            projetoRepository,
-            new OperationalSafetyPolicy(),
-            new MarketplaceAdapterRegistry(List.of(adapter), plataforma.key()),
-            gerenciadorConexoes,
-            hooks,
-            realWriteEnabled,
-            simulateEnabled
-        );
+        return new AutoAtendimentoProjetoHandler(objectMapper, acaoPendenteRepository, projetoRepository,
+            new OperationalSafetyPolicy(), new MarketplaceAdapterRegistry(List.of(adapter), plataforma.key()),
+            gerenciadorConexoes, hooks, realWriteEnabled, simulateEnabled);
     }
 
     private Projeto projeto(PlataformaFreela plataforma, Long idExterno, String titulo) {
@@ -489,7 +492,6 @@ class AutoAtendimentoProjetoHandlerTest {
             .idExterno(idExterno)
             .plataforma(plataforma)
             .titulo(titulo)
-            .urlProjeto("https://example.local/job/" + titulo.toLowerCase().replace(" ", "-"))
-            .build();
+            .urlProjeto("https://example.local/job/" + titulo.toLowerCase().replace(" ", "-")).build();
     }
 }

@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ScraperEnvioSeguroTest {
+    private static final String PAGINA_DE_LANCE =
+        "<div class='bid'><h2 class='title'>Enviar proposta</h2><a id='btnConcluirEnvioProposta'></a></div>";
     private final ScraperHttpClient http = mock(ScraperHttpClient.class);
     private final ScraperServiceImpl scraper = new ScraperServiceImpl(null, new FreelasConfig(), new ObjectMapper());
 
@@ -42,6 +44,8 @@ class ScraperEnvioSeguroTest {
         HttpResponse<String> resposta = mock(HttpResponse.class);
         when(resposta.statusCode()).thenReturn(302);
         when(http.postJson(any(), any(), any())).thenReturn(resposta);
+        when(http.get(any(), any())).thenReturn(PAGINA_DE_LANCE,
+            PAGINA_DE_LANCE.replace("Enviar proposta", "Melhorar proposta"));
         var proposta = Proposta.builder().valorProposto(new BigDecimal("366.665")).build();
         assertSame(proposta, scraper.enviarProposta(Projeto.builder().id(1L).build(), proposta));
         verify(http).postJson(any(), contains("\"oferta\":\"366.67\""), any());

@@ -46,6 +46,7 @@ class AutoAtendimentoProjetoProcessor {
     private static final String OBSERVACAO_SEM_CONEXOES = "limite semanal de conexoes do Workana";
 
     interface Hooks {
+        default boolean usarLance(PlataformaFreela plataforma) { return false; }
         Projeto enriquecerProjeto(Projeto projeto);
         void criarAbordagemInicialProjeto(Projeto projeto, ModoSistema modo) throws Exception;
         void criarPropostaProjeto(Projeto projeto, ModoSistema modo) throws Exception;
@@ -143,8 +144,22 @@ class AutoAtendimentoProjetoProcessor {
                 log.debug("Reputacao do cliente nao bloqueia abordagem inicial do projeto {}", detalhado.getId());
             }
 
-            if (!adapter.capabilities().perguntas() && adapter.capabilities().propostas()) {
-                hooks.criarPropostaProjeto(detalhado, modo);
+            if ((!adapter.capabilities().perguntas() && adapter.capabilities().propostas())
+                || hooks.usarLance(detalhado.getPlataforma())) {
+                try {
+                    hooks.criarPropostaProjeto(detalhado, modo);
+                } catch (MarketplaceAdapterException e) {
+                    if (e.getPlataforma() != PlataformaFreela.FREELAS_99
+                        || e.getType() != MarketplaceAdapterErrorType.OPERACAO_INDISPONIVEL
+                        || !Lance99Service.JA_EXISTE.equals(e.getMessage())) {
+                        throw e;
+                    }
+                    detalhado.setStatus(StatusProjeto.EM_ANALISE);
+                    detalhado.setFoiProcessado(true);
+                    detalhado.setDataProcessamento(LocalDateTime.now());
+                    projetoRepository.save(detalhado);
+                    log.info("Projeto {} ja possui lance no 99Freelas", detalhado.getId());
+                }
             } else {
                 hooks.criarAbordagemInicialProjeto(detalhado, modo);
             }

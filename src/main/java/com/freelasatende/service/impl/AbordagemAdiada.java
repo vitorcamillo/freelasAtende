@@ -2,6 +2,7 @@ package com.freelasatende.service.impl;
 
 import com.freelasatende.model.entity.AcaoPendente;
 import com.freelasatende.model.entity.Projeto;
+import com.freelasatende.model.enums.ModoSistema;
 import com.freelasatende.model.enums.PlataformaFreela;
 import com.freelasatende.model.enums.StatusAcaoPendente;
 import com.freelasatende.model.enums.TipoAcaoPendente;
@@ -39,11 +40,16 @@ final class AbordagemAdiada {
     /** Depois disso o projeto ja esfriou: nao vale abordar o cliente com atraso. */
     private static final Duration VALIDADE = Duration.ofDays(1);
 
+    private static final int TENTATIVAS_SEM_CAUSA_CONHECIDA = 4;
+
     private AbordagemAdiada() {
     }
 
     /** Observacao que mantem o projeto elegivel, ou null quando a falha nao deve ser retentada sozinha. */
     static String motivo(Throwable erro) {
+        if (LimiteDiarioLocalException.naCadeia(erro)) {
+            return LIMITE_LOCAL;
+        }
         if (FalhaDeEnvio.incerto(erro)) {
             return null;
         }
@@ -53,6 +59,30 @@ final class AbordagemAdiada {
             return SEM_SESSAO;
         }
         return FalhaDeEnvio.tipo(erro) == MarketplaceAdapterErrorType.FALHA_REDE ? SEM_REDE : null;
+    }
+
+    /**
+     * A leitura da pagina ou o texto do lance falhou antes de existir acao. A avaliacao ja gravou uma interacao
+     * conclusiva; sem este registro o projeto nunca mais seria tentado.
+     */
+    static void adiarLance(AcaoPendenteRepository repositorio, Projeto projeto, ModoSistema modo, RuntimeException erro) {
+        if (ReivindicacaoPerdidaException.naCadeia(erro)
+            || Lance99Service.JA_EXISTE.equals(erro.getMessage())) {
+            return;
+        }
+        String motivo = motivo(erro);
+        if (motivo == null) {
+            // Pagina sem formulario ou IA sem texto pode ser definitivo: cada nova tentativa custa uma avaliacao.
+            motivo = repositorio.countByPlataformaAndProjetoIdAndTipoAndStatusIn(
+                PlataformaProjetoHelper.plataformaOuPadrao(projeto), projeto.getId(), TipoAcaoPendente.ENVIAR_PROPOSTA,
+                List.of(StatusAcaoPendente.ERRO)) < TENTATIVAS_SEM_CAUSA_CONHECIDA ? SEM_REDE
+                : "Lance nao enviado depois de varias tentativas; projeto encerrado.";
+        }
+        LocalDateTime agora = LocalDateTime.now();
+        repositorio.save(AcaoPendente.builder().plataforma(PlataformaProjetoHelper.plataformaOuPadrao(projeto))
+            .projetoId(projeto.getId()).tituloProjeto(projeto.getTitulo()).tipo(TipoAcaoPendente.ENVIAR_PROPOSTA)
+            .status(StatusAcaoPendente.ERRO).modoOrigem(modo).resumo("Lance adiado antes do envio").payloadJson("{}")
+            .observacaoUsuario(motivo).dataCriacao(agora).dataAtualizacao(agora).build());
     }
 
     static boolean recuperavel(AcaoPendente acao) {

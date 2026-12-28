@@ -6,6 +6,7 @@ import com.freelasatende.model.entity.Proposta;
 import com.freelasatende.model.dto.ConexoesDisponiveis;
 import com.freelasatende.model.dto.ConversaResumo;
 import com.freelasatende.model.dto.MensagemConversa;
+import com.freelasatende.model.dto.PaginaLance;
 
 import java.util.List;
 
@@ -38,6 +39,16 @@ public interface ScraperService {
      * Envia proposta para um projeto usando a API interna capturada.
      */
     Proposta enviarProposta(Projeto projeto, Proposta proposta);
+
+    /** Le media, prazo e lance atual na pagina de lance do projeto. */
+    default PaginaLance lerPaginaLance(Projeto projeto) {
+        throw new UnsupportedOperationException("Pagina de lance nao suportada");
+    }
+
+    /** Altera o lance ja enviado neste projeto. */
+    default Proposta melhorarProposta(Projeto projeto, Proposta proposta) {
+        throw new UnsupportedOperationException("Ajuste de lance nao suportado");
+    }
 
     /**
      * Cancela uma proposta enviada.

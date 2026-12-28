@@ -40,6 +40,8 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class AutoAtendimentoServiceImpl implements AutoAtendimentoService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private Lance99Service lance99;
     private final AvaliadorIaService avaliadorIaService;
     private final TelegramService telegramService;
     private final HistoricoService historicoService;
@@ -133,6 +135,9 @@ public class AutoAtendimentoServiceImpl implements AutoAtendimentoService {
             avaliadorIaService, marketplaceAdapterRegistry(), projetoRepository, interacaoRepository,
             acaoPendenteRepository, gerenciadorConexoes, operationalSafetyPolicy, healthTracker,
             new AutoAtendimentoProjetoProcessor.Hooks() {
+                @Override
+                public boolean usarLance(PlataformaFreela plataforma) { return lance99 != null && lance99.ativo(plataforma); }
+
                 @Override
                 public Projeto enriquecerProjeto(Projeto projeto) { return AutoAtendimentoServiceImpl.this.enriquecerProjeto(projeto); }
 
@@ -305,17 +310,7 @@ public class AutoAtendimentoServiceImpl implements AutoAtendimentoService {
     }
 
     private synchronized void criarPropostaProjeto(Projeto projeto, ModoSistema modo) throws JsonProcessingException {
-        Proposta proposta = avaliadorIaService.sugerirProposta(projeto);
-        if (proposta == null || proposta.getValorProposto() == null) {
-            throw new IllegalStateException("IA nao gerou valor para a proposta");
-        }
-        proposta.setProjetoId(projeto.getId());
-        if (proposta.getMensagem() == null || proposta.getMensagem().isBlank()) {
-            proposta.setMensagem(avaliadorIaService.gerarTextoProposta(projeto, proposta));
-        }
-        if (proposta.getMensagem() == null || proposta.getMensagem().isBlank()) {
-            proposta.setMensagem(com.freelasatende.util.AtendimentoTextos.abordagemInicial());
-        }
+        Proposta proposta = new PropostaInicialFactory(avaliadorIaService, lance99, acaoPendenteRepository).criar(projeto, modo);
         tratarProposta(projeto, proposta, modo);
     }
 

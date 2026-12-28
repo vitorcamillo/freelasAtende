@@ -3,6 +3,7 @@ package com.freelasatende.service.impl;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.freelasatende.model.enums.NivelAutonomia;
 import com.freelasatende.model.enums.PlataformaFreela;
+import com.freelasatende.model.enums.TipoServico;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -43,4 +44,6 @@ class PropostaPayload {
     private String proximaAcaoSugerida;
     private String perguntaParaUsuario;
     private String regraAprendizadoSugerida;
+    private Integer prazoDias;
+    private TipoServico tipoServico;
 }

@@ -1,5 +1,6 @@
 package com.freelasatende.model.entity;
 
+import com.freelasatende.model.enums.TipoServico;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -46,4 +47,16 @@ public class Proposta {
 
     @Column(name = "foi_minha")
     private Boolean foiMinha;
+
+    @Column(name = "prazo_dias")
+    private Integer prazoDias;
+
+    @Transient
+    private boolean exigeAprovacao;
+
+    @Transient
+    private TipoServico tipoServico;
+
+    @Transient
+    private String origemValor;
 }

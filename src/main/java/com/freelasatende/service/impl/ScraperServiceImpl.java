@@ -6,6 +6,7 @@ import com.freelasatende.model.dto.ConexoesDisponiveis;
 import com.freelasatende.model.dto.ConversaResumo;
 import com.freelasatende.model.dto.MensagemConversa;
 import com.freelasatende.model.entity.Cliente;
+import com.freelasatende.model.dto.PaginaLance;
 import com.freelasatende.model.entity.Projeto;
 import com.freelasatende.model.entity.Proposta;
 import com.freelasatende.service.interfaceServico.AutenticacaoService;
@@ -18,14 +19,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
+import static com.freelasatende.service.impl.MarketplaceAdapterErrorType.OPERACAO_INDISPONIVEL;
 
 import static com.freelasatende.model.enums.PlataformaFreela.FREELAS_99;
 import java.net.http.HttpResponse;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashMap;
@@ -223,39 +222,57 @@ public class ScraperServiceImpl implements ScraperService {
     }
 
     @Override
+    public PaginaLance lerPaginaLance(Projeto projeto) {
+        try {
+            PaginaLance pagina = Freelas99LanceParser.parse(fazerGet(
+                urlBase() + "/project/bid/projeto-" + projeto.getId()));
+            if (!pagina.formularioPresente()) {
+                throw new MarketplaceAdapterException(FREELAS_99, OPERACAO_INDISPONIVEL,
+                    "Pagina de lance indisponivel");
+            }
+            return pagina;
+        } catch (MarketplaceAdapterException e) {
+            throw e;
+        } catch (Exception e) {
+            throw FalhaDePost.transporte(FREELAS_99, false, e);
+        }
+    }
+
+    @Override
     public Proposta enviarProposta(Projeto projeto, Proposta proposta) {
+        return enviarLance(projeto, proposta, true);
+    }
+
+    @Override
+    public Proposta melhorarProposta(Projeto projeto, Proposta proposta) {
+        return enviarLance(projeto, proposta, false);
+    }
+
+    private Proposta enviarLance(Projeto projeto, Proposta proposta, boolean nova) {
+        if (projeto == null || projeto.getId() == null || proposta == null) return null;
+        if (lerPaginaLance(projeto).temProposta() == nova) {
+            throw new MarketplaceAdapterException(FREELAS_99, OPERACAO_INDISPONIVEL,
+                nova ? "Ja existe lance neste projeto" : "Lance nao encontrado para melhorar");
+        }
         boolean post = false;
         try {
-            if (projeto == null || projeto.getId() == null || proposta == null) {
-                return null;
-            }
-
-            String url = urlBase() + "/services/project/enviarProposta";
-            Map<String, Object> payload = new HashMap<>();
-            payload.put("idProjeto", String.valueOf(projeto.getId()));
-            payload.put("isAdmin", false);
-            payload.put("oferta", proposta.getValorProposto() != null ? proposta.getValorProposto().setScale(2, RoundingMode.HALF_UP).toPlainString() : "0.00");
-            payload.put("oferta_htmlid", "oferta");
-            payload.put("duracaoEstimada", 1);
-            payload.put("duracaoEstimada_htmlid", "duracao-estimada");
-            payload.put("proposta", proposta.getMensagem() != null ? proposta.getMensagem() : "");
-            payload.put("proposta_htmlid", "proposta");
-            payload.put("promover", false);
-            payload.put("promover_htmlid", "highlight-bid");
-            payload.put("novaProposta", true);
-            payload.put("valorMinimoCents", proposta.getValorMinimo() != null
-                ? proposta.getValorMinimo().multiply(BigDecimal.valueOf(100)).intValue()
-                : 0);
-            payload.put("confirmarAcao", false);
-
-            String body = objectMapper.writeValueAsString(payload);
+            String url = urlBase() + "/services/project/" + (nova ? "enviarProposta" : "melhorarProposta");
+            int prazo = proposta.getPrazoDias() == null ? 1 : proposta.getPrazoDias();
+            String body = objectMapper.writeValueAsString(Freelas99LancePayload.montar(projeto, proposta, prazo, nova));
             post = true;
             HttpResponse<String> response = fazerPostJson(url, body, refererProjetoBid(projeto));
+            if (response != null && Freelas99LancePayload.pedeConfirmacao(response.body())) {
+                throw new MarketplaceAdapterException(FREELAS_99, OPERACAO_INDISPONIVEL,
+                    "99Freelas pediu confirmacao de padrao suspeito");
+            }
             if (!respostaSucesso(response)) {
                 log.error("Falha HTTP ao enviar proposta para projeto {}: status {}",
                     projeto.getId(),
                     response != null ? response.statusCode() : null);
                 return null;
+            }
+            if (nova && !lanceApareceNaPagina(projeto)) {
+                throw FalhaDePost.incerto(FREELAS_99);
             }
 
             proposta.setStatus("ENVIADA");
@@ -266,6 +283,16 @@ public class ScraperServiceImpl implements ScraperService {
             throw e;
         } catch (Exception e) {
             throw FalhaDePost.transporte(FREELAS_99, post, e);
+        }
+    }
+
+    /** O site pode responder 200 sem registrar o lance; so a pagina prova. Sem conseguir ler, fica incerto. */
+    private boolean lanceApareceNaPagina(Projeto projeto) {
+        try {
+            return lerPaginaLance(projeto).temProposta();
+        } catch (RuntimeException e) {
+            log.warn("Lance do projeto {} enviado, mas a pagina nao pode ser conferida", projeto.getId());
+            return false;
         }
     }
 

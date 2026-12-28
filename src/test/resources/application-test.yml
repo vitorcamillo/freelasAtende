@@ -79,3 +79,6 @@ logging:
     com.freelasatende: INFO
     org.springframework: WARN
     org.hibernate: ERROR
+
+lance99:
+  enabled: false

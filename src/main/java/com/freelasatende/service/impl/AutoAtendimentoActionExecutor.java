@@ -140,6 +140,7 @@ final class AutoAtendimentoActionExecutor {
             .build();
         Proposta proposta = Proposta.builder()
             .projetoId(payload.getProjetoId())
+            .prazoDias(payload.getPrazoDias())
             .valorProposto(payload.getValorProposto())
             .valorMinimo(payload.getValorMinimo())
             .mediaMercado(payload.getMediaMercado())
@@ -160,9 +161,16 @@ final class AutoAtendimentoActionExecutor {
         }
 
         hooks.confirmarDonoAntesDoEnvio(payload.getProjetoId());
-        Proposta enviada = adapter(plataforma).enviarProposta(projeto, proposta);
-        if (enviada == null) {
-            throw new IllegalStateException("Falha ao enviar proposta");
+        MarketplaceAdapter adapter = adapter(plataforma);
+        Runnable envio = () -> {
+            if (adapter.enviarProposta(projeto, proposta) == null) {
+                throw new IllegalStateException("Falha ao enviar proposta");
+            }
+        };
+        if (adapter.capabilities().conexoes()) {
+            enviarComControleDeConexoes(projeto, true, envio);
+        } else {
+            envio.run();
         }
         aposEnvio(acao, "marcar o projeto", () -> hooks.marcarProjetoComoAprovado(
             plataforma, payload.getProjetoId(), payload.getTituloProjeto(), acao.getModoOrigem()));
@@ -170,6 +178,40 @@ final class AutoAtendimentoActionExecutor {
             "Proposta enviada após aprovação humana", acao.getModoOrigem()));
         aposEnvio(acao, "registrar o envio", () -> hooks.registrarEnvioCliente(
             plataforma, payload.getProjetoId(), null, TipoAcaoPendente.ENVIAR_PROPOSTA, payload.getMensagem()));
+    }
+
+    private void enviarComControleDeConexoes(Projeto projeto, boolean consomeConexao, Runnable envio) {
+        PlataformaFreela plataforma = projeto.getPlataforma();
+        // Reset do dia ANTES de marcar o instante: a reserva cai no periodo iniciado antes de
+        // reservadaEm, e a devolucao so vale se nao houver reset depois dela (na virada exata
+        // a devolucao e descartada: erra para menos vagas, nunca acima do limite).
+        LocalDateTime reservadaEm = null;
+        if (consomeConexao) {
+            gerenciadorConexoes.verificarResetDiario();
+            reservadaEm = LocalDateTime.now();
+        }
+        if (consomeConexao && !gerenciadorConexoes.reservarConexao()) {
+            log.info("Envio para projeto {} na plataforma {} recusado: limite diario de conexoes atingido",
+                projeto.getId(), plataforma.key());
+            throw new LimiteDiarioLocalException("Limite diario de conexoes atingido");
+        }
+        try {
+            envio.run();
+        } catch (RuntimeException e) {
+            // Recusa por limite no lado remoto vale para qualquer plataforma, mesmo sem gate
+            // local de conexao (Workana): nada foi enviado e o circuito remoto DA PLATAFORMA
+            // abre ate o proximo reset diario — sem bloquear as demais.
+            if (FalhaDeEnvio.limiteRemoto(e)) {
+                gerenciadorConexoes.marcarLimiteRemotoExterno(plataforma);
+            }
+            // So devolve a vaga com certeza de que nada saiu. Resposta perdida/ilegivel apos o
+            // POST (ex.: 99Freelas devolve false) pode ter enviado e consumido a conexao: a
+            // reserva fica, para nao passar do limite diario real.
+            if (consomeConexao && FalhaDeEnvio.nadaSaiu(e)) {
+                gerenciadorConexoes.devolverConexao(reservadaEm);
+            }
+            throw e;
+        }
     }
 
     private void enviarPergunta(AcaoPendente acao) throws JsonProcessingException {
@@ -206,43 +248,12 @@ final class AutoAtendimentoActionExecutor {
             .build();
         // Dona da reivindicacao confirmada e renovada no banco logo antes do envio externo.
         hooks.confirmarDonoAntesDoEnvio(payload.getProjetoId());
-        // ACHADO-FA-CONC-01-2: a conexao e reservada de forma atomica ANTES do
-        // envio; sem reserva nao ha envio. Se o envio falhar depois da reserva,
-        // a conexao e devolvida (decremento atomico que nao fica negativo).
-        boolean consomeConexao = adapter.capabilities().conexoes();
-        // Reset do dia ANTES de marcar o instante: a reserva cai no periodo iniciado antes de
-        // reservadaEm, e a devolucao so vale se nao houver reset depois dela (na virada exata
-        // a devolucao e descartada: erra para menos vagas, nunca acima do limite).
-        LocalDateTime reservadaEm = null;
-        if (consomeConexao) {
-            gerenciadorConexoes.verificarResetDiario();
-            reservadaEm = LocalDateTime.now();
-        }
-        if (consomeConexao && !gerenciadorConexoes.reservarConexao()) {
-            log.info("Envio de pergunta para projeto {} na plataforma {} recusado: limite diario de conexoes atingido",
-                payload.getProjetoId(), plataforma.key());
-            throw new LimiteDiarioLocalException("Limite diario de conexoes atingido");
-        }
-        try {
+        enviarComControleDeConexoes(projeto, adapter.capabilities().conexoes(), () -> {
             boolean enviada = adapter.enviarPergunta(projeto, payload.getMensagem());
             if (!enviada) {
                 throw new IllegalStateException("Falha ao enviar pergunta");
             }
-        } catch (RuntimeException e) {
-            // Recusa por limite no lado remoto vale para qualquer plataforma, mesmo sem gate
-            // local de conexao (Workana): nada foi enviado e o circuito remoto DA PLATAFORMA
-            // abre ate o proximo reset diario — sem bloquear as demais.
-            if (FalhaDeEnvio.limiteRemoto(e)) {
-                gerenciadorConexoes.marcarLimiteRemotoExterno(plataforma);
-            }
-            // So devolve a vaga com certeza de que nada saiu. Resposta perdida/ilegivel apos o
-            // POST (ex.: 99Freelas devolve false) pode ter enviado e consumido a conexao: a
-            // reserva fica, para nao passar do limite diario real.
-            if (consomeConexao && FalhaDeEnvio.nadaSaiu(e)) {
-                gerenciadorConexoes.devolverConexao(reservadaEm);
-            }
-            throw e;
-        }
+        });
         log.info("Pergunta enviada para projeto {} na plataforma {}", payload.getProjetoId(), plataforma.key());
         aposEnvio(acao, "marcar o projeto", () -> hooks.marcarProjetoComoAprovado(
             plataforma, payload.getProjetoId(), payload.getTituloProjeto(), acao.getModoOrigem()));

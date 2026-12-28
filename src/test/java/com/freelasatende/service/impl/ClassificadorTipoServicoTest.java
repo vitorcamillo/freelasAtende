@@ -1,0 +1,51 @@
+package com.freelasatende.service.impl;
+
+import com.freelasatende.model.entity.Projeto;
+import com.freelasatende.model.enums.TipoServico;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class ClassificadorTipoServicoTest {
+
+    @ParameterizedTest
+    @CsvSource({
+        "Site profissional e lading page,,,SITE",
+        "Sistema de gestao para clinicas de estetica,,,SISTEMA",
+        "Aplicativo de cadastro de psicologos,,,APLICATIVO",
+        "Automacao para preenchimento de formulario,,,AUTOMACAO",
+        "Instalacao e configuracao de sistema em VPS,,,AJUSTE",
+        "Web app educativo de jogos,,,SISTEMA",
+        "APP WEB,,,SISTEMA",
+        "'','','',",
+        "botao,,,",
+        "Botão rápido,,,",
+        "Lading page,,corrigir erro,SITE",
+        "Projeto,Automação,aplicativo,",
+        ",,Correção de app,",
+        "React Native com API,,,APLICATIVO",
+        "Integração de web app,,,AUTOMACAO",
+        "Site com CRM,,,SISTEMA",
+        "Automatização de contatos recebidos pelo site,,,AUTOMACAO",
+        "Desenvolvimento de sites,,,SITE",
+        "Migrar prototipo de app de manutenção,,,APLICATIVO",
+        "Alteração e manutenção de portal,,,AJUSTE",
+        "Criar aplicativo para rastrear bugs,,,",
+        "Corrigir bug em aplicativo,,,AJUSTE",
+        "Code review de segurança de um CRM,,,AJUSTE",
+        "Desenvolvimento de slot 5/3,Desenvolvimento de Games,site com erro,"
+    })
+    void classificaPorPalavraEPrioridade(String titulo, String subcategoria, String descricao,
+                                         TipoServico esperado) {
+        Projeto projeto = Projeto.builder()
+            .titulo(titulo)
+            .subcategoria(subcategoria)
+            .descricao(descricao)
+            .build();
+
+        assertEquals(Optional.ofNullable(esperado), ClassificadorTipoServico.classificar(projeto));
+    }
+}

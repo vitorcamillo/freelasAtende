@@ -37,6 +37,11 @@ public interface InteracaoRepository extends JpaRepository<Interacao, Long> {
 
     boolean existsByProjetoId(Long projetoId);
 
+    boolean existsByPlataformaAndTipoAndDataAfterAndConteudoContaining(
+        PlataformaFreela plataforma, TipoInteracao tipo, LocalDateTime depoisDe, String texto);
+
+    boolean existsByPlataformaAndProjetoIdAndTipo(PlataformaFreela plataforma, Long projetoId, TipoInteracao tipo);
+
     boolean existsByPlataformaAndProjetoId(PlataformaFreela plataforma, Long projetoId);
 
     boolean existsByProjetoIdAndTipoNotIn(Long projetoId, Collection<TipoInteracao> tipos);

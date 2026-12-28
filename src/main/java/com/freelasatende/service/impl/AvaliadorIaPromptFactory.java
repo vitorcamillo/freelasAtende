@@ -112,15 +112,17 @@ final class AvaliadorIaPromptFactory {
     }
 
     static String gerarTextoProposta(Projeto projeto, String valorStr, String manualVoz, String contextoAprendido) {
-        boolean freelancerComValorSeparado = projeto != null
+        boolean freela99 = projeto != null
+            && projeto.getPlataforma() == com.freelasatende.model.enums.PlataformaFreela.FREELAS_99;
+        boolean valorSeparado = freela99 || projeto != null
             && projeto.getPlataforma() == com.freelasatende.model.enums.PlataformaFreela.FREELANCER;
-        String regraValor = freelancerComValorSeparado
-            ? "- FREELANCER.COM: NÃO mencione preço, moeda ou valor no corpo; a plataforma já exibe o valor da oferta no campo separado e a moeda varia por projeto."
+        String regraValor = valorSeparado
+            ? "- " + (freela99 ? "99Freelas" : "FREELANCER.COM") + ": NÃO mencione preço, moeda ou valor no corpo; a plataforma já exibe o valor da oferta no campo separado e a moeda varia por projeto."
             : "- OBRIGATORIO: Inclua exatamente o valor informado abaixo no texto, sem trocar símbolo ou moeda.";
-        String instrucaoFinal = freelancerComValorSeparado
+        String instrucaoFinal = valorSeparado
             ? "Gere SOMENTE o texto final da proposta, sem repetir preço ou moeda."
             : "Gere SOMENTE o texto final da proposta, incluindo o valor informado.";
-        String valorNoPrompt = freelancerComValorSeparado
+        String valorNoPrompt = valorSeparado
             ? "preenchido separadamente no campo de oferta da plataforma"
             : valorStr;
         return String.format("""

@@ -77,10 +77,17 @@ class AutoAtendimentoProjetoHandler {
             // Ja existe acao deste projeto esperando o operador: quem decide sobre ela e ele.
             return;
         }
-        boolean temMargem = hooks.temMargemParaGastarConexao(projeto);
-        String origemValor = descreverOrigemValor(projeto, proposta);
+        boolean lance = proposta.getPrazoDias() != null;
+        boolean temMargem = lance || hooks.temMargemParaGastarConexao(projeto);
+        String origemValor = proposta.getOrigemValor();
+        if (origemValor == null || origemValor.isBlank()) {
+            origemValor = descreverOrigemValor(projeto, proposta);
+        }
         String resumo = "Aprovar envio de proposta em " + formatarMoeda(proposta.getValorProposto())
             + " | Origem: " + origemValor;
+        if (lance) {
+            resumo += " | Prazo: " + proposta.getPrazoDias() + " dias";
+        }
         if (!temMargem) {
             resumo += " | alerta: reserva minima de conexoes atingida";
         }
@@ -98,6 +105,8 @@ class AutoAtendimentoProjetoHandler {
                 .valorProposto(proposta.getValorProposto())
                 .valorMinimo(proposta.getValorMinimo())
                 .mediaMercado(proposta.getMediaMercado())
+                .prazoDias(proposta.getPrazoDias())
+                .tipoServico(proposta.getTipoServico())
                 .origemValor(origemValor)
                 .contextoProjeto(formatarContextoProjeto(projeto))
                 .mensagem(proposta.getMensagem())
@@ -121,7 +130,7 @@ class AutoAtendimentoProjetoHandler {
             return;
         }
 
-        if (operationalSafetyPolicy.clientWritePathEnabled(realWriteEnabled, realWriteSimulateEnabled)) {
+        if (!proposta.isExigeAprovacao() && operationalSafetyPolicy.clientWritePathEnabled(realWriteEnabled, realWriteSimulateEnabled)) {
             if (!GravacaoAcaoPendente.transicao(
                 acaoPendenteRepository, acao, StatusAcaoPendente.PENDENTE, StatusAcaoPendente.APROVADA)) {
                 log.info("Proposta do projeto {} ja decidida por outra execucao; envio automatico cancelado", projeto.getId());
@@ -152,6 +161,11 @@ class AutoAtendimentoProjetoHandler {
         }
 
         projeto.setStatus(StatusProjeto.EM_ANALISE);
+        if (lance && acao.getStatus() == StatusAcaoPendente.PENDENTE) {
+            projeto.setFoiProcessado(true);
+            projeto.setDataProcessamento(LocalDateTime.now());
+            projetoRepository.save(projeto);
+        }
         if (!temMargem) {
             hooks.registrarInteracao(projeto, TipoInteracao.LIMITE_ATINGIDO,
                 "Proposta pendente de aprovacao com alerta de reserva minima de conexoes", modo);

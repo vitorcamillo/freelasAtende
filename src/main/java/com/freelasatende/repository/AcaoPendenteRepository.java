@@ -251,4 +251,41 @@ public interface AcaoPendenteRepository extends JpaRepository<AcaoPendente, Long
         TipoAcaoPendente tipo,
         StatusAcaoPendente status
     );
+
+    /** Projetos com lance (tem prazo no payload) ja enviado; propostas antigas e envios simulados nao contam. */
+    @Query("select count(distinct a.projetoId) from AcaoPendente a where a.plataforma = :plataforma "
+        + "and a.tipo = com.freelasatende.model.enums.TipoAcaoPendente.ENVIAR_PROPOSTA "
+        + "and a.status = com.freelasatende.model.enums.StatusAcaoPendente.EXECUTADA "
+        + "and a.payloadJson like '%\"prazoDias\":%' and a.payloadJson not like '%\"prazoDias\":null%' "
+        + "and exists (select i.id from Interacao i where i.plataforma = a.plataforma and i.projetoId = a.projetoId "
+        + "and i.tipo = com.freelasatende.model.enums.TipoInteracao.PROPOSTA_ENVIADA)")
+    long contarLancesExecutados(@Param("plataforma") PlataformaFreela plataforma);
+
+    @Query("select a from AcaoPendente a where a.plataforma = :plataforma and a.lanceRevisadoEm is null "
+        + "and a.tipo = com.freelasatende.model.enums.TipoAcaoPendente.ENVIAR_PROPOSTA "
+        + "and a.status = com.freelasatende.model.enums.StatusAcaoPendente.EXECUTADA "
+        + "and a.dataAtualizacao between :de and :ate "
+        + "and a.payloadJson like '%\"prazoDias\":%' and a.payloadJson not like '%\"prazoDias\":null%' "
+        + "order by a.dataAtualizacao")
+    List<AcaoPendente> buscarLancesParaRevisar(
+        @Param("plataforma") PlataformaFreela plataforma,
+        @Param("de") LocalDateTime de,
+        @Param("ate") LocalDateTime ate,
+        org.springframework.data.domain.Pageable limite
+    );
+
+    /** 1 = esta execucao ficou com a revisao; 0 = o lance ja foi revisado. */
+    @Modifying(clearAutomatically = true)
+    @Transactional
+    @Query("update AcaoPendente a set a.lanceRevisadoEm = :agora where a.id = :id and a.lanceRevisadoEm is null")
+    int reivindicarRevisaoDoLance(@Param("id") Long id, @Param("agora") LocalDateTime agora);
+
+    /** Nada saiu: a revisao volta a ficar disponivel. */
+    @Modifying(clearAutomatically = true)
+    @Transactional
+    @Query("update AcaoPendente a set a.lanceRevisadoEm = null where a.id = :id")
+    void liberarRevisaoDoLance(@Param("id") Long id);
+
+    boolean existsByPlataformaAndTipoAndStatusAndDataAtualizacaoAfterAndObservacaoUsuarioContainingIgnoreCase(
+        PlataformaFreela plataforma, TipoAcaoPendente tipo, StatusAcaoPendente status, LocalDateTime depoisDe, String texto);
 }
