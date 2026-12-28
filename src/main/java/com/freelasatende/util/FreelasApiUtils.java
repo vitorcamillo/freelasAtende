@@ -4,6 +4,7 @@ import com.freelasatende.model.dto.ConexoesDisponiveis;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
 
 import java.net.URLDecoder;
 import java.net.URLEncoder;
@@ -28,11 +29,6 @@ public final class FreelasApiUtils {
 
     private static final Pattern TOTAL_PATTERN =
         Pattern.compile("(\\d+)\\s+conex(?:oes|ões)?\\s+(?:disponiveis|disponíveis)");
-
-    // Historico de /connections/stock, mais novo primeiro: a ultima coluna da primeira linha e o saldo atual.
-    // "10 conexoes adicionadas" e so o movimento daquela linha, nunca o saldo.
-    private static final Pattern SALDO_HISTORICO_PATTERN = Pattern.compile(
-        "total no estoque\\s+\\d{2}/\\d{2}/\\d{4}.*?\\d+\\s+conex(?:ao|oes)\\s+(?:adicionadas?|usadas?|expiradas?|removidas?)\\s+(\\d+)(?![\\d/.])");
 
     private FreelasApiUtils() {
     }
@@ -93,20 +89,23 @@ public final class FreelasApiUtils {
             return ConexoesDisponiveis.builder().build();
         }
 
-        String text = Jsoup.parse(html).text();
+        var document = Jsoup.parse(html);
+        String text = document.text();
         String normalized = Normalizer.normalize(text, Normalizer.Form.NFD)
             .replaceAll("\\p{M}", "")
             .toLowerCase();
 
         Integer renovaveis = extractInt(RENOVAVEIS_PATTERN, normalized);
         Integer naoExpiraveis = extractInt(NAO_EXPIRAVEIS_PATTERN, normalized);
-        Integer total = extractInt(SALDO_HISTORICO_PATTERN, normalized);
-        if (total == null) {
+        var header = document.selectFirst("table tr > th:last-child:matches((?i)^Total no Estoque$)");
+        Integer total;
+        if (header != null) {
+            total = extractLatestBalance(header);
+        } else {
             total = extractInt(TOTAL_PATTERN, normalized);
-        }
-
-        if (total == null && (renovaveis != null || naoExpiraveis != null)) {
-            total = safe(renovaveis) + safe(naoExpiraveis);
+            if (total == null && (renovaveis != null || naoExpiraveis != null)) {
+                total = safe(renovaveis) + safe(naoExpiraveis);
+            }
         }
 
         return ConexoesDisponiveis.builder()
@@ -114,6 +113,20 @@ public final class FreelasApiUtils {
             .renovaveis(renovaveis)
             .naoExpiraveis(naoExpiraveis)
             .build();
+    }
+
+    private static Integer extractLatestBalance(Element header) {
+        // O histórico começa pelo saldo atual. Nunca procurar outro saldo nas linhas antigas.
+        Element row = header.closest("table").selectFirst("tr:has(> td)");
+        if (row == null || row.childrenSize() != header.parent().childrenSize()) {
+            return null;
+        }
+        String saldo = row.lastElementChild().text();
+        try {
+            return saldo.matches("[0-9]+") ? Integer.valueOf(saldo) : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private static Integer extractInt(Pattern pattern, String input) {

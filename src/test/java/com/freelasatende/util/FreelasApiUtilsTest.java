@@ -113,6 +113,18 @@ class FreelasApiUtilsTest {
     }
 
     @Test
+    void saldoIndependeDaDescricaoDoMovimento() {
+        String linha = "<tr><td>28/12/2026</td><td>Ajuste</td><td>2 conexões transferidas</td><td>5</td></tr>";
+        assertEquals(5, FreelasApiUtils.extractConnectionStock(HISTORICO.formatted(linha)).getTotal());
+    }
+
+    @Test
+    void saldoIlegivelNaoRecorreAoHistoricoAntigo() {
+        String linha = "<tr><td>28/12/2026</td><td>Projeto</td><td>2 conexões usadas</td><td>—</td></tr>";
+        assertNull(FreelasApiUtils.extractConnectionStock(HISTORICO.formatted(linha)).getTotal());
+    }
+
+    @Test
     void movimentoSemSaldoNaoViraTotal() {
         assertNull(FreelasApiUtils.extractConnectionStock("<p>10 conexões adicionadas</p>").getTotal());
     }
