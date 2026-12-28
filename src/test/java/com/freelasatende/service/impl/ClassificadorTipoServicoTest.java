@@ -76,9 +76,9 @@ class ClassificadorTipoServicoTest {
         "Aplicativo com API,,APLICATIVO,APLICATIVO",
         "Visualizador web 3D,Importação de modelos.<br/>Troca em tempo real.<br/>Painel simples,SISTEMA,SITE",
         "Site institucional,Login painel dashboard chat,SITE,SITE",
-        "Corrigir site,Login painel chat mapas estoque,SISTEMA,AJUSTE",
+        "Corrigir site,Login painel chat mapas estoque,AJUSTE,AJUSTE",
         "Automação,Login painel chat mapas,SISTEMA,AUTOMACAO",
-        "Aplicativo,Login painel chat mapas,SISTEMA,APLICATIVO"
+        "Aplicativo,Login painel chat mapas,APLICATIVO,APLICATIVO"
     })
     void referenciaPorEscopo(String titulo, String descricao, TipoServico semMedia, TipoServico comMedia) {
         Projeto projeto = Projeto.builder().titulo(titulo).descricao(descricao).build();

@@ -289,13 +289,12 @@ final class AvaliadorIaAvaliacaoHelper {
             || texto.contains("biometr")
             || texto.contains("tribunal")
             || texto.contains("dados juridicos")
-            || texto.contains("processo judicial")
-            || texto.contains("processos judiciais");
+            || texto.contains("processo judicial");
     }
 
     private static boolean temBloqueadorForte(String textoNormalizado, boolean freela99) {
         if (freela99) {
-            if (contemPalavra(textoNormalizado, "(?:hardware|trading)")) return true;
+            if (contemPalavra(textoNormalizado, "(?:hardware|trading|processos judiciais)")) return true;
         } else if (contemPalavra(textoNormalizado, "(?:n8n|make com|automacao (?:no |com )?make|integromat|chatwoot"
             + "|kotlin|swift|android nativo|ios nativo)")) {
             return true;

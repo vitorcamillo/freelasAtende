@@ -61,7 +61,8 @@ final class ClassificadorTipoServico {
             return (comMedia ? tipos.stream().min(porPiso) : tipos.stream().max(porPiso))
                 .orElse(TipoServico.SITE);
         });
-        if (comMedia || base == TipoServico.SISTEMA) return base;
+        // Escopo grande so encarece: ajuste segue ajuste e aplicativo nunca cai para o piso de sistema.
+        if (comMedia || (base != TipoServico.SITE && base != TipoServico.AUTOMACAO)) return base;
 
         String texto = normalizar((p.getTitulo() + " " + p.getDescricao()).replaceAll("<[^>]+>", " "));
         int grupos = 0;
