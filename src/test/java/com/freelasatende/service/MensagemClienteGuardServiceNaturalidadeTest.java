@@ -174,6 +174,11 @@ class MensagemClienteGuardServiceNaturalidadeTest {
         return Stream.of(
             "Sou uma IA e posso ajudar com esse projeto.",
             "Sou um assistente automatizado e posso ajudar no projeto",
+            "Sou um assistente virtual automatizado",
+            "Mensagem gerada de forma automática",
+            "Mensagem enviada por robô automatizado",
+            "Esta mensagem é totalmente automática",
+            "Esta mensagem está sendo enviada automaticamente",
             "Mensagem gerada automaticamente pelo sistema.",
             "Teste tecnico automatizado: mensagem de validacao.",
             "Nao fui atendido ainda, estou analizando os detalhes.",
