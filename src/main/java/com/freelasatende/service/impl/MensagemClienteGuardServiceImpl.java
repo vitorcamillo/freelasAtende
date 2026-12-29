@@ -43,7 +43,6 @@ public class MensagemClienteGuardServiceImpl implements MensagemClienteGuardServ
         "ja fui atendido",
         "ja te respondi",
         "mensagem automatica",
-        "mensagem esta sendo enviada automaticamente",
         "enviada pelo sistema",
         "sou uma ia",
         "sou um bot",

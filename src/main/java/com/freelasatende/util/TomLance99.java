@@ -12,7 +12,8 @@ public final class TomLance99 {
         "(?Ui)\\b(?:sistemas?|testes?|valida[çc](?:[ãa]o|[õo]es)|autom[áa]tic[oa]s?|automatizad[oa]s?|automaticamente)\\b");
     private static final Pattern ROBO = Pattern.compile(
         "(?U)\\b(?:(?:mensagem|resposta|texto|proposta|lance|oferta) "
-            + "(?:(?:que|foi|e|sera|aqui|esta sendo|totalmente|de (?:forma|modo|maneira)|por(?: um)?|robo"
+            + "(?:(?:que|foi|e|sera|aqui|esta sendo|totalmente|por(?: um)?(?: sistema)?|robo"
+            + "|(?<=(?:gerad|enviad|criad|escrit|redigid)[oa] |\\be |\\bfoi |\\bsera )de (?:forma|modo|maneira)"
             + "|gerad[oa]|enviad[oa]|criad[oa]|escrit[oa]|redigid[oa]) ){0,3}"
             + "(?:automatic[oa]|automatizad[oa]|automaticamente|de teste|de validacao|do sistema|pelo sistema)"
             + "|(?:sou|(?:isso|isto|este|esta|aqui) e) (?:(?:um|uma|o|a) )?"
@@ -34,6 +35,7 @@ public final class TomLance99 {
         String nfc = Normalizer.normalize(texto, Normalizer.Form.NFC);
         String simples = Normalizer.normalize(nfc, Normalizer.Form.NFD).replaceAll("\\p{M}", "")
             .toLowerCase(Locale.ROOT).replaceAll("(?U)[\\s,:–—-]+", " ");
-        return ROBO.matcher(simples).find() ? nfc : TERMOS.matcher(nfc).replaceAll("x");
+        // "automaticamente" nao esta na lista comum da trava; aqui vira um termo que ela barra, so no lance.
+        return ROBO.matcher(simples).find() ? nfc.replaceAll("(?Ui)\\bautomaticamente\\b", "automatico") : TERMOS.matcher(nfc).replaceAll("x");
     }
 }

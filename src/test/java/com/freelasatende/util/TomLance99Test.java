@@ -23,6 +23,7 @@ public class TomLance99Test {
 
     @ParameterizedTest
     @ValueSource(strings = {"Mensagem gerada automaticamente pelo sistema.", "Sou um sistema automatizado",
+        "Esta mensagem foi gerada por um sistema automatizado",
         "Mensagem gerada de forma automática", "Mensagem enviada por robô automatizado",
         "Esta mensagem é totalmente automática", "Esta mensagem está sendo enviada automaticamente",
         "Sou um assistente virtual automatizado", "Mensagem enviada por um robô automatizado",
@@ -30,7 +31,7 @@ public class TomLance99Test {
         "Esta é uma mensagem de teste", "gerei automaticamente esta proposta", "Resposta que foi aqui automatizada",
         "Texto de validação", "Lance do sistema", "Oferta enviada pelo sistema", "Aqui é um teste", "Isto é automático"})
     void preserva(String texto) {
-        assertEquals(texto, TomLance99.semTermosDoProjeto(texto));
+        assertEquals(texto.replace("automaticamente", "automatico"), TomLance99.semTermosDoProjeto(texto));
     }
 
     @Test
@@ -39,6 +40,8 @@ public class TomLance99Test {
         assertEquals("relatório gerado x", TomLance99.semTermosDoProjeto("relatório gerado automaticamente"));
         assertEquals("Proposta. Cálculo x", TomLance99.semTermosDoProjeto("Proposta. Cálculo automático"));
         assertEquals("Isso é totalmente x com Python", TomLance99.semTermosDoProjeto("Isso é totalmente automatizado com Python"));
+        assertEquals("O painel gera o texto de forma x",
+            TomLance99.semTermosDoProjeto("O painel gera o texto de forma automática"));
         assertSame(REAL, TomLance99.paraAvaliar(PlataformaFreela.WORKANA, TipoAcaoPendente.ENVIAR_PROPOSTA, REAL));
         assertSame(REAL, TomLance99.paraAvaliar(PlataformaFreela.FREELAS_99, TipoAcaoPendente.RESPONDER_CONVERSA, REAL));
         assertNull(TomLance99.paraAvaliar(PlataformaFreela.FREELAS_99, TipoAcaoPendente.ENVIAR_PROPOSTA, null));

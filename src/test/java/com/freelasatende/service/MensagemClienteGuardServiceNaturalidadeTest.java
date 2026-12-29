@@ -12,6 +12,7 @@ import static com.freelasatende.util.TomLance99Test.REAL;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -178,7 +179,6 @@ class MensagemClienteGuardServiceNaturalidadeTest {
             "Mensagem gerada de forma automática",
             "Mensagem enviada por robô automatizado",
             "Esta mensagem é totalmente automática",
-            "Esta mensagem está sendo enviada automaticamente",
             "Mensagem gerada automaticamente pelo sistema.",
             "Teste tecnico automatizado: mensagem de validacao.",
             "Nao fui atendido ainda, estou analizando os detalhes.",
@@ -245,6 +245,23 @@ class MensagemClienteGuardServiceNaturalidadeTest {
     void bloqueiaTambemNoLance99(String texto) {
         assertFalse(guardService.validarRascunho(new MensagemClienteGuardService.ContextoMensagemCliente(
             PlataformaFreela.FREELAS_99, 807661L, null, TipoAcaoPendente.ENVIAR_PROPOSTA, false), texto).permitido());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Esta mensagem está sendo enviada automaticamente", "Gerei automaticamente esta proposta",
+        "Esta mensagem foi gerada por um sistema automatizado"})
+    void bloqueiaAutoriaAutomaticaNoLance99(String texto) {
+        assertEquals(ResultadoValidacaoMensagem.BLOQUEADO_TOM_SISTEMA, guardService.validarRascunho(
+            new MensagemClienteGuardService.ContextoMensagemCliente(PlataformaFreela.FREELAS_99, 807661L, null,
+                TipoAcaoPendente.ENVIAR_PROPOSTA, false), texto).resultado());
+    }
+
+    @Test
+    void envioAutomaticoSegueLiberadoForaDoLance99() {
+        String texto = "A mensagem está sendo enviada automaticamente após o cadastro, já corrigi.";
+        assertTrue(guardService.validarRascunho(contextoConversa(81L, 181L, false), texto).permitido());
+        assertTrue(guardService.validarRascunho(new MensagemClienteGuardService.ContextoMensagemCliente(
+            PlataformaFreela.WORKANA, 82L, null, TipoAcaoPendente.ENVIAR_PROPOSTA, false), texto).permitido());
     }
 
     @Test
