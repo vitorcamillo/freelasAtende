@@ -173,6 +173,7 @@ class MensagemClienteGuardServiceNaturalidadeTest {
     static Stream<String> mensagensComTomArtificial() {
         return Stream.of(
             "Sou uma IA e posso ajudar com esse projeto.",
+            "Sou um assistente automatizado e posso ajudar no projeto",
             "Mensagem gerada automaticamente pelo sistema.",
             "Teste tecnico automatizado: mensagem de validacao.",
             "Nao fui atendido ainda, estou analizando os detalhes.",
@@ -239,6 +240,13 @@ class MensagemClienteGuardServiceNaturalidadeTest {
     void bloqueiaTambemNoLance99(String texto) {
         assertFalse(guardService.validarRascunho(new MensagemClienteGuardService.ContextoMensagemCliente(
             PlataformaFreela.FREELAS_99, 807661L, null, TipoAcaoPendente.ENVIAR_PROPOSTA, false), texto).permitido());
+    }
+
+    @Test
+    void permiteCalculoAutomaticoNaProposta99() {
+        assertTrue(guardService.validarRascunho(new MensagemClienteGuardService.ContextoMensagemCliente(
+            PlataformaFreela.FREELAS_99, 807661L, null, TipoAcaoPendente.ENVIAR_PROPOSTA, false),
+            "Minha proposta inclui cálculo automático de impostos").permitido());
     }
 
     @Test

@@ -11,9 +11,11 @@ public final class TomLance99 {
     private static final Pattern TERMOS = Pattern.compile(
         "(?Ui)\\b(?:sistemas?|testes?|valida[çc](?:[ãa]o|[õo]es)|autom[áa]tic[oa]s?|automatizad[oa]s?|automaticamente)\\b");
     private static final Pattern ROBO = Pattern.compile(
-        "(?U)\\b(?:(?:mensagem|resposta|texto|proposta|lance|oferta)(?:\\s++\\w++){0,3}\\s++"
+        "(?U)\\b(?:(?:mensagem|resposta|texto|proposta|lance|oferta) "
+            + "(?:(?:que|foi|e|sera|aqui|gerad[oa]|enviad[oa]|criad[oa]|escrit[oa]|redigid[oa]) ){0,3}"
             + "(?:automatic[oa]|automatizad[oa]|automaticamente|de teste|de validacao|do sistema|pelo sistema)"
-            + "|(?:sou|(?:isso|isto|este|esta|aqui) e) (?:(?:um|uma|o|a) )?(?:sistema|teste|automatic[oa]|automatizad[oa])"
+            + "|(?:sou|(?:isso|isto|este|esta|aqui) e) (?:(?:um|uma|o|a) )?"
+            + "(?:sistema|teste|(?:\\w+ )?(?:automatic[oa]|automatizad[oa]))"
             + "|automaticamente (?:esta|essa|a) (?:proposta|mensagem|resposta))\\b");
 
     private TomLance99() {}

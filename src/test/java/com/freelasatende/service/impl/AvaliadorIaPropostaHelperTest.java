@@ -179,12 +179,14 @@ class AvaliadorIaPropostaHelperTest {
         verificarPrompts(2);
     }
 
-    @Test
-    void corrigeTom() throws Exception {
-        when(ia.enviar(anyString(), anyInt())).thenReturn("Esta mensagem automática confirma o pedido.", REAL);
+    @ParameterizedTest
+    @CsvSource({"Esta mensagem automática confirma o pedido.,mensagem automatica",
+        "Sou um assistente automatizado e posso ajudar no projeto.,automatizado"})
+    void corrigeTom(String texto, String motivo) throws Exception {
+        when(ia.enviar(anyString(), anyInt())).thenReturn(texto, REAL);
         assertEquals(REAL, gerar99());
         String prompt = verificarPrompts(2).get(1);
-        assertTrue(prompt.contains("mensagem automatica"));
+        assertTrue(prompt.contains(motivo));
         assertTrue(prompt.contains("prazo diferente do informado"));
     }
 
