@@ -2,6 +2,7 @@ package com.freelasatende.service.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.freelasatende.util.TomLance99;
 import com.freelasatende.config.OperacaoDefaults;
 import com.freelasatende.model.dto.AcaoControleDTO;
 import com.freelasatende.model.dto.EnsinoFocoDTO;
@@ -62,7 +63,8 @@ final class ControleAcaoMapper {
         Optional<MensagemClienteRegistro> registro = buscarRegistroRelacionado(acao);
         String statusGuardiao = registro.map(r -> r.getStatus().name()).orElse(statusGuardiaoFallback(acao));
         String motivoBloqueio = registro.map(MensagemClienteRegistro::getMotivoBloqueio).orElse(null);
-        QualidadeRascunhoDTO qualidade = qualidadeRascunhoService.avaliar(texto, statusGuardiao, motivoBloqueio);
+        QualidadeRascunhoDTO qualidade = qualidadeRascunhoService.avaliar(
+            acao == null ? texto : TomLance99.paraAvaliar(acao.getPlataforma(), acao.getTipo(), texto), statusGuardiao, motivoBloqueio);
         List<String> sinais = sinaisRisco(acao, texto, registro, qualidade);
         PoliticaOperacionalResultadoDTO politica = modoEnsinamentoPolicyService.avaliar(
             acao,

@@ -1,5 +1,6 @@
 package com.freelasatende.service.impl;
 
+import com.freelasatende.util.TomLance99;
 import com.freelasatende.model.entity.MensagemClienteRegistro;
 import com.freelasatende.model.enums.PlataformaFreela;
 import com.freelasatende.model.enums.ResultadoValidacaoMensagem;
@@ -139,7 +140,8 @@ public class MensagemClienteGuardServiceImpl implements MensagemClienteGuardServ
                 "Conteudo inseguro detectado", fingerprint, preview);
         }
 
-        ValidacaoRascunho tom = abordagemInicialCurta ? null : validarTom(texto, normalizado, fingerprint, preview);
+        String textoTom = contexto == null ? texto : TomLance99.paraAvaliar(contexto.plataforma(), contexto.tipo(), texto);
+        ValidacaoRascunho tom = abordagemInicialCurta ? null : validarTom(textoTom, normalizar(textoTom), fingerprint, preview);
         // A aprovacao humana pode vencer o tom. Por isso, nela, os bloqueios que ela nao vence
         // (spam e repetido) sao conferidos antes: o tom nao pode esconder nenhum deles.
         boolean tomPorUltimo = contexto != null && contexto.permitirOverride();
@@ -219,7 +221,7 @@ public class MensagemClienteGuardServiceImpl implements MensagemClienteGuardServ
     }
 
     private ValidacaoRascunho validarTom(String texto, String normalizado, String fingerprint, String preview) {
-        if (contemTomSistema(normalizado)) {
+        if (termoTomSistema(normalizado) != null) {
             return bloqueado(ResultadoValidacaoMensagem.BLOQUEADO_TOM_SISTEMA,
                 "Tom artificial, tecnico ou de sistema detectado", fingerprint, preview);
         }
@@ -338,7 +340,21 @@ public class MensagemClienteGuardServiceImpl implements MensagemClienteGuardServ
         repository.saveAll(pendentes);
     }
 
-    private boolean contemTomSistema(String normalizado) {
+    static String motivoReprovacaoLance99(String texto) {
+        String avaliacao = TomLance99.semTermosDoProjeto(texto);
+        String normalizado = normalizar(avaliacao);
+        String termo = termoTomSistema(normalizado);
+        if (termo != null) {
+            return "tom de sistema: \"" + termo + "\"";
+        }
+        if (temFormatoRobotico(avaliacao, normalizado)) {
+            return "formato robotico";
+        }
+        return contarPerguntas(texto) > MAX_PERGUNTAS ? "excesso de perguntas" : null;
+    }
+
+    private static String termoTomSistema(String normalizado) {
+        String encontrado = null;
         String padded = " " + normalizado + " ";
         for (String termo : TERMOS_TOM_SISTEMA) {
             String termoNormalizado = normalizar(termo);
@@ -352,23 +368,26 @@ public class MensagemClienteGuardServiceImpl implements MensagemClienteGuardServ
                 ? normalizado.contains(termoNormalizado)
                 : padded.contains(" " + termoNormalizado + " ");
             if (match) {
-                return true;
+                if (termoNormalizado.contains(" ")) {
+                    return termo;
+                }
+                encontrado = termo;
             }
         }
         for (String frase : FRASES_TEMPLATE_ROBOTICO) {
             String fraseNormalizada = normalizar(frase);
             if (normalizado.contains(fraseNormalizada)) {
-                return true;
+                return frase;
             }
         }
-        return false;
+        return encontrado;
     }
 
     private boolean abordagemInicialCurtaPermitida(String texto) {
         return AtendimentoTextos.isAbordagemInicial(texto);
     }
 
-    private boolean temFormatoRobotico(String texto, String normalizado) {
+    private static boolean temFormatoRobotico(String texto, String normalizado) {
         if (texto == null) {
             return false;
         }
@@ -383,7 +402,7 @@ public class MensagemClienteGuardServiceImpl implements MensagemClienteGuardServ
             || normalizado.contains("a quem possa interessar");
     }
 
-    private int contarPerguntas(String texto) {
+    private static int contarPerguntas(String texto) {
         if (texto == null) {
             return 0;
         }
@@ -439,7 +458,7 @@ public class MensagemClienteGuardServiceImpl implements MensagemClienteGuardServ
         return normalizado.substring(0, PREVIEW_LIMIT).trim();
     }
 
-    private String normalizar(String texto) {
+    private static String normalizar(String texto) {
         if (texto == null) {
             return "";
         }

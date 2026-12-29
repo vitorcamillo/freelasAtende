@@ -68,6 +68,10 @@ final class AvaliadorIaRuntimeHelper {
     }
 
     static boolean textoPropostaInvalido(String texto) {
+        return textoPropostaInvalido(texto, true);
+    }
+
+    static boolean textoPropostaInvalido(String texto, boolean exigePreco) {
         if (texto == null || texto.isBlank()) {
             return true;
         }
@@ -80,7 +84,7 @@ final class AvaliadorIaRuntimeHelper {
         if (limpo.length() < 30) {
             return true;
         }
-        return !limpo.contains("r$") && !limpo.contains("valor");
+        return exigePreco && !limpo.contains("r$") && !limpo.contains("valor");
     }
 
     private static final Pattern CARACTERES_CJK = Pattern.compile("[一-鿿㐀-䶿]");

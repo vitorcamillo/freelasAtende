@@ -7,6 +7,9 @@ import com.freelasatende.service.interfaceServico.IaProvider;
 import com.freelasatende.service.interfaceServico.QualidadeRascunhoService;
 import com.freelasatende.util.IaSafetyPolicy;
 import org.junit.jupiter.api.BeforeEach;
+import static com.freelasatende.util.TomLance99Test.REAL;
+import com.freelasatende.model.enums.PlataformaFreela;
+import com.freelasatende.util.TomLance99;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -152,5 +155,46 @@ class AvaliadorIaPropostaHelperTest {
         verify(ia, times(chamadas)).enviar(prompts.capture(), anyInt());
         assertEquals("base", prompts.getAllValues().get(0));
         return prompts.getAllValues();
+    }
+
+    private String gerar99() throws Exception {
+        return AvaliadorIaPropostaHelper.gerarTextoValido(ia, config, new IaSafetyPolicy(), qualidade,
+            Projeto.builder().plataforma(PlataformaFreela.FREELAS_99).build(), "base");
+    }
+
+    @Test
+    void aceitaSemPrecoNo99() throws Exception {
+        when(ia.enviar(anyString(), anyInt())).thenReturn(REAL);
+        assertEquals(REAL, gerar99());
+        verificarPrompts(1);
+        String texto = TomLance99.semTermosDoProjeto(REAL);
+        verify(qualidade).avaliar(texto);
+        assertFalse(new QualidadeRascunhoServiceImpl().avaliar(texto).bloqueante());
+    }
+
+    @Test
+    void exigePrecoForaDo99() throws Exception {
+        when(ia.enviar(anyString(), anyInt())).thenReturn(REAL, COMPLETA);
+        assertEquals(COMPLETA, gerar());
+        verificarPrompts(2);
+    }
+
+    @Test
+    void corrigeTom() throws Exception {
+        when(ia.enviar(anyString(), anyInt())).thenReturn("Esta mensagem automática confirma o pedido.", REAL);
+        assertEquals(REAL, gerar99());
+        String prompt = verificarPrompts(2).get(1);
+        assertTrue(prompt.contains("mensagem automatica"));
+        assertTrue(prompt.contains("prazo diferente do informado"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void prefereReservaEnviavel(boolean primeira) throws Exception {
+        String ruim = "Mensagem automática para confirmar o pedido.";
+        when(qualidade.avaliar(anyString())).thenReturn(QualidadeRascunhoDTO.builder().decisaoRecomendada("REVISAR").build());
+        when(ia.enviar(anyString(), anyInt())).thenReturn(primeira ? REAL : ruim, primeira ? ruim : REAL, ruim);
+        assertEquals(REAL, gerar99());
+        verificarPrompts(3);
     }
 }

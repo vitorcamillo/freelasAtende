@@ -8,6 +8,7 @@ import com.freelasatende.service.interfaceServico.MensagemClienteGuardService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import static com.freelasatende.util.TomLance99Test.REAL;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -231,5 +232,25 @@ class MensagemClienteGuardServiceNaturalidadeTest {
             TipoAcaoPendente.RESPONDER_CONVERSA,
             override
         );
+    }
+
+    @ParameterizedTest
+    @MethodSource("mensagensComTomArtificial")
+    void bloqueiaTambemNoLance99(String texto) {
+        assertFalse(guardService.validarRascunho(new MensagemClienteGuardService.ContextoMensagemCliente(
+            PlataformaFreela.FREELAS_99, 807661L, null, TipoAcaoPendente.ENVIAR_PROPOSTA, false), texto).permitido());
+    }
+
+    @Test
+    void permite807661SomenteNoLance99() {
+        var lance = TipoAcaoPendente.ENVIAR_PROPOSTA;
+        var plataforma = PlataformaFreela.FREELAS_99;
+        assertTrue(guardService.validarRascunho(new MensagemClienteGuardService.ContextoMensagemCliente(
+            plataforma, 807661L, null, lance, false), REAL).permitido());
+        assertEquals(ResultadoValidacaoMensagem.BLOQUEADO_TOM_SISTEMA, guardService.validarRascunho(
+            new MensagemClienteGuardService.ContextoMensagemCliente(PlataformaFreela.WORKANA, 807661L, null, lance, false), REAL).resultado());
+        assertEquals(ResultadoValidacaoMensagem.BLOQUEADO_TOM_SISTEMA, guardService.validarRascunho(
+            new MensagemClienteGuardService.ContextoMensagemCliente(plataforma, 807661L, null,
+                TipoAcaoPendente.RESPONDER_CONVERSA, false), REAL).resultado());
     }
 }

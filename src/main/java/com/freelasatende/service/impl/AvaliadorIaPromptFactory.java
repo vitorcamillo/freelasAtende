@@ -119,6 +119,11 @@ final class AvaliadorIaPromptFactory {
     }
 
     static String gerarTextoProposta(Projeto projeto, String valorStr, String manualVoz, String contextoAprendido) {
+        return gerarTextoProposta(projeto, valorStr, manualVoz, contextoAprendido, null);
+    }
+
+    static String gerarTextoProposta(Projeto projeto, String valorStr, String manualVoz, String contextoAprendido,
+                                     Integer prazoDias) {
         boolean freela99 = projeto != null
             && projeto.getPlataforma() == com.freelasatende.model.enums.PlataformaFreela.FREELAS_99;
         boolean valorSeparado = freela99 || projeto != null
@@ -126,6 +131,15 @@ final class AvaliadorIaPromptFactory {
         String regraValor = valorSeparado
             ? "- " + (freela99 ? "99Freelas" : "FREELANCER.COM") + ": NÃO mencione preço, moeda ou valor no corpo; a plataforma já exibe o valor da oferta no campo separado e a moeda varia por projeto."
             : "- OBRIGATORIO: Inclua exatamente o valor informado abaixo no texto, sem trocar símbolo ou moeda.";
+        if (freela99) {
+            regraValor += "\n" + """
+                - Se o cliente indicar uma ferramenta preferida (Bubble, WordPress), fale dela na abertura. Se estiver no PERFIL REAL VERIFICADO, diga que usa. Caso contrário, diga com franqueza qual tecnologia do perfil usaria e pergunte se ele aceita. Nunca ignore a preferência nem finja domínio.
+                - Se o cliente pedir informações na proposta (prazo, o que está incluído, de quem fica o domínio), responda de forma curta e direta. Isso tem prioridade sobre citar só um aspecto do pedido.
+                - Se pedir exemplos ou portfólio, não invente trabalhos, números nem links. Diga que detalha isso na conversa pela plataforma.
+                """ + (prazoDias != null && prazoDias > 0
+                ? "- Prazo já preenchido na oferta: " + prazoDias + " dias. Se citar prazo, use exatamente esse."
+                : "- Não cite prazo em dias.");
+        }
         String instrucaoFinal = valorSeparado
             ? "Gere SOMENTE o texto final da proposta, sem repetir preço ou moeda."
             : "Gere SOMENTE o texto final da proposta, incluindo o valor informado.";

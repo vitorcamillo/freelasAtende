@@ -1,6 +1,7 @@
 package com.freelasatende.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.freelasatende.util.TomLance99;
 import com.freelasatende.model.dto.ConversaResumo;
 import com.freelasatende.model.dto.QualidadeRascunhoDTO;
 import com.freelasatende.model.entity.AcaoPendente;
@@ -240,7 +241,7 @@ class AutoAtendimentoAcaoPendenteManager {
             mensagemClienteGuardService.validarRascunho(contexto, textoCliente);
 
         QualidadeRascunhoDTO qualidade = qualidadeRascunhoService.avaliar(
-            textoCliente,
+            TomLance99.paraAvaliar(plataforma, tipo, textoCliente),
             validacao.resultado().name(),
             validacao.motivo()
         );

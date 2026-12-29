@@ -234,7 +234,8 @@ public class AvaliadorIaServiceImpl implements AvaliadorIaService {
                 projeto,
                 valorStr,
                 manualVozLoader.carregar(AvaliadorIaMemoriaHelper.ContextoUso.PROPOSTA, projeto.getTitulo() + " " + projeto.getDescricao()),
-                contextoAprendido
+                contextoAprendido,
+                proposta.getPrazoDias()
             );
 
             return AvaliadorIaPropostaHelper.gerarTextoValido(

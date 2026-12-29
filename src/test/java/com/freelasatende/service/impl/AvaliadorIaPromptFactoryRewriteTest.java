@@ -79,4 +79,18 @@ class AvaliadorIaPromptFactoryRewriteTest {
         assertTrue(prompt.contains("A nova mensagem precisa ser diferente"));
         assertTrue(prompt.contains("vou revisar esse ponto"));
     }
+
+    @Test
+    void orientaPreferenciasEPrazoSoNo99() {
+        var projeto = Projeto.builder().titulo("Site").descricao("Vitrine").plataforma(PlataformaFreela.FREELAS_99).build();
+        String lance = AvaliadorIaPromptFactory.gerarTextoProposta(projeto, "", "", "", 7);
+        assertTrue(lance.contains("Prazo já preenchido na oferta: 7 dias. Se citar prazo, use exatamente esse."));
+        assertTrue(AvaliadorIaPromptFactory.gerarTextoProposta(projeto, "", "", "").contains("Não cite prazo em dias"));
+        projeto.setPlataforma(PlataformaFreela.WORKANA);
+        String outro = AvaliadorIaPromptFactory.gerarTextoProposta(projeto, "", "", "", 7);
+        for (String regra : new String[]{"Bubble, WordPress", "de quem fica o domínio", "exemplos ou portfólio", "Prazo já preenchido"}) {
+            assertTrue(lance.contains(regra));
+            assertFalse(outro.contains(regra));
+        }
+    }
 }

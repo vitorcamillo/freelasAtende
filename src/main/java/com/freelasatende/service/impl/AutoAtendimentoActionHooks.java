@@ -1,5 +1,6 @@
 package com.freelasatende.service.impl;
 
+import com.freelasatende.util.TomLance99;
 import com.freelasatende.model.dto.MensagemConversa;
 import com.freelasatende.model.dto.QualidadeRascunhoDTO;
 import com.freelasatende.model.entity.AcaoPendente;
@@ -103,7 +104,7 @@ class AutoAtendimentoActionHooks implements AutoAtendimentoActionExecutor.Hooks 
             return;
         }
         QualidadeRascunhoDTO qualidade = qualidadeRascunhoService.avaliar(
-            mensagem,
+            TomLance99.paraAvaliar(plataforma, tipo, mensagem),
             validacao.resultado().name(),
             validacao.motivo()
         );
