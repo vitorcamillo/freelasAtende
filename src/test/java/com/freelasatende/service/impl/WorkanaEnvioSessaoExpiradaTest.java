@@ -61,7 +61,20 @@ class WorkanaEnvioSessaoExpiradaTest {
     }
 
     @Test
-    void perguntaQueVoltaParaAPropriaRotaEConfirmadaPelaConversa(@org.junit.jupiter.api.io.TempDir java.nio.file.Path pasta)
+    void perguntaQueVoltaParaAPropriaRotaSoEConfirmadaPorMensagemNova(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path pasta) throws Exception {
+        String antiga = "{\"id\":7,\"classes\":\"self\",\"content\":\"Bom dia\"}";
+        String nova = "{\"id\":8,\"classes\":\"self\",\"content\":\"Bom dia\"}";
+        // Conversa inexistente antes do POST, texto repetido com id novo, só o texto antigo e leitura prévia com falha.
+        assertTrue(perguntar(pasta, 404, "", nova));
+        assertTrue(perguntar(pasta, 200, antiga, antiga + "," + nova));
+        assertEquals(ENVIO_INCERTO, assertThrows(MarketplaceAdapterException.class,
+            () -> perguntar(pasta, 200, antiga, antiga)).getType());
+        assertEquals(ENVIO_INCERTO, assertThrows(MarketplaceAdapterException.class,
+            () -> perguntar(pasta, 500, "", antiga)).getType());
+    }
+
+    private static boolean perguntar(java.nio.file.Path pasta, int statusAntes, String antes, String depois)
             throws Exception {
         String rota = "/messages/index/projeto/worker";
         var posts = new java.util.concurrent.atomic.AtomicInteger();
@@ -69,21 +82,26 @@ class WorkanaEnvioSessaoExpiradaTest {
         server.createContext("/messages/bid/projeto/", e -> WorkanaClientTestSupport.responder(e, 200,
             "<form action='" + rota + "'><textarea name='message[content]'></textarea></form>"));
         server.createContext(rota, e -> {
+            if (!"POST".equals(e.getRequestMethod())) {
+                WorkanaClientTestSupport.responder(e, 404, "ausente");
+                return;
+            }
             posts.incrementAndGet();
             e.getResponseHeaders().add("Location", rota);
             WorkanaClientTestSupport.responder(e, 302, "ok");
         });
-        server.createContext("/inbox/projeto/worker", e -> WorkanaClientTestSupport.responder(e, 200, "<inbox :initial='"
-            + "{\"messageIndexData\":{\"messages\":[{\"id\":7,\"classes\":\"self\",\"content\":\"Bom dia\"}]}}'></inbox>"));
+        server.createContext("/inbox/projeto/worker", e -> WorkanaClientTestSupport.responder(e,
+            posts.get() == 0 ? statusAntes : 200, "<inbox :initial='{\"messageIndexData\":{\"messages\":["
+                + (posts.get() == 0 ? antes : depois) + "]}}'></inbox>"));
         server.start();
         try {
             var config = WorkanaClientTestSupport.configFor(server,
                 java.nio.file.Files.writeString(pasta.resolve("c.json"), "{\"s\":\"1\"}"));
             config.setWorkerSlug("worker");
-            assertTrue(WorkanaClientTestSupport.client(config).enviarPergunta("projeto", "Bom dia"));
-            assertEquals(1, posts.get());
+            return WorkanaClientTestSupport.client(config).enviarPergunta("projeto", "Bom dia");
         } finally {
             server.stop(0);
+            assertEquals(1, posts.get());
         }
     }
 

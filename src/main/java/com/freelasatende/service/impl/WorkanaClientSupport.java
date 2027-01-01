@@ -47,13 +47,25 @@ final class WorkanaClientSupport {
         throw FalhaDePost.incerto(PlataformaFreela.WORKANA);
     }
 
+    /** Leitura previa que falha nao impede o envio, mas devolve nulo: sem ela, a duvida nao pode ser desfeita. */
+    static JsonNode lerAntes(Callable<JsonNode> lerConversa) throws InterruptedException {
+        try {
+            return lerConversa.call();
+        } catch (InterruptedException e) {
+            throw e;
+        } catch (Exception leitura) {
+            return null;
+        }
+    }
+
     /** Redirecionamento desconhecido nao prova falha: na duvida, vale a mensagem nova que aparece na conversa. */
     static void confirmarEnvio(WorkanaConfig config, String slug, String formulario, HttpResponse<String> resposta,
                                String texto, JsonNode antes, Callable<JsonNode> lerConversa) {
         try {
             verificarEnvio(config, slug, formulario, resposta);
         } catch (MarketplaceAdapterException e) {
-            if (e.getType() != MarketplaceAdapterErrorType.ENVIO_INCERTO || resposta.statusCode() >= 400) throw e;
+            if (e.getType() != MarketplaceAdapterErrorType.ENVIO_INCERTO || resposta.statusCode() >= 400
+                    || antes == null) throw e;
             try {
                 List<Long> anteriores = WorkanaInboxMapper.listarMensagens(null, antes).stream()
                     .map(MensagemConversa::getId).toList();

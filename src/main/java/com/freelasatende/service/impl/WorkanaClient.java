@@ -149,12 +149,13 @@ class WorkanaClient {
                 postBuilder.header(form.csrfHeaderName(), form.csrfHeaderValue());
             }
             HttpRequest request = postBuilder.build();
+            WorkanaConversaContext nova = new WorkanaConversaContext(null, null, null, slug, "", null, "", null, "", "");
+            JsonNode antes = WorkanaClientSupport.lerAntes(() -> lerConversa(nova, cookies));
             post = true;
             HttpResponse<String> response = RespostaEnvio.semRedirecionamento(client())
                 .send(request, HttpResponse.BodyHandlers.ofString());
-            WorkanaConversaContext nova = new WorkanaConversaContext(null, null, null, slug, "", null, "", null, "", "");
             WorkanaClientSupport.confirmarEnvio(config, slug, formUrl, response, mensagem,
-                objectMapper.createObjectNode(), () -> lerConversa(nova, cookies));
+                antes, () -> lerConversa(nova, cookies));
 
             if (response.statusCode() < 200 || response.statusCode() >= 400) {
                 MarketplaceAdapterErrorType tipoErro = tipoErroEnvio(response);
@@ -372,8 +373,15 @@ class WorkanaClient {
         return ultimaResposta;
     }
 
+    /** Vazia se a conversa nao existe (404/410 em todas as rotas); nula se nao deu para saber. */
     private JsonNode lerConversa(WorkanaConversaContext contexto, Map<String, String> cookies) throws Exception {
-        return extrairMessageIndexData(buscarPaginaMensagens(contexto, cookies, urlsPaginaMensagens(contexto)).body());
+        boolean inexistente = true;
+        for (String url : urlsPaginaMensagens(contexto)) {
+            HttpResponse<String> pagina = buscarPaginaMensagens(contexto, cookies, List.of(url));
+            if (pagina.statusCode() < 400) return extrairMessageIndexData(pagina.body());
+            inexistente &= pagina.statusCode() == 404 || pagina.statusCode() == 410;
+        }
+        return inexistente ? objectMapper.createObjectNode() : null;
     }
 
     private List<String> urlsPaginaMensagens(WorkanaConversaContext contexto) {
