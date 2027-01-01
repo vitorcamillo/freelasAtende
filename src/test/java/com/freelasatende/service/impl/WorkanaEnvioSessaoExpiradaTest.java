@@ -42,7 +42,9 @@ class WorkanaEnvioSessaoExpiradaTest {
     @Test
     void soMensagemNovaNaConversaConfirmaEnvioDuvidoso() throws Exception {
         var config = new WorkanaConfig();
-        var vazia = new ObjectMapper().createObjectNode();
+        var vazia = new ObjectMapper().readTree("{\"messages\":[]}");
+        var semLista = new ObjectMapper().readTree("{}");
+        var listaNula = new ObjectMapper().readTree("{\"messages\":null}");
         var minha = new ObjectMapper().readTree("{\"messages\":[{\"id\":7,\"classes\":\"self\",\"content\":\"Bom dia\"}]}");
         var cliente = new ObjectMapper().readTree("{\"messages\":[{\"id\":7,\"classes\":\"other\",\"content\":\"Bom dia\"}]}");
         HttpResponse<String> resposta = mock(HttpResponse.class);
@@ -50,6 +52,9 @@ class WorkanaEnvioSessaoExpiradaTest {
         WorkanaClientSupport.confirmarEnvio(config, "p", "/f", resposta, "Bom  dia", vazia, () -> minha);
         var casos = List.<org.junit.jupiter.api.function.Executable>of(
             () -> WorkanaClientSupport.confirmarEnvio(config, "p", "/f", resposta, "Bom dia", minha, () -> minha),
+            // Leitura prévia sem lista de mensagens não prova que a mensagem é nova.
+            () -> WorkanaClientSupport.confirmarEnvio(config, "p", "/f", resposta, "Bom dia", semLista, () -> minha),
+            () -> WorkanaClientSupport.confirmarEnvio(config, "p", "/f", resposta, "Bom dia", listaNula, () -> minha),
             () -> WorkanaClientSupport.confirmarEnvio(config, "p", "/f", resposta, "Bom dia", vazia, () -> cliente),
             () -> WorkanaClientSupport.confirmarEnvio(config, "p", "/f", resposta, "Outra", vazia, () -> minha),
             () -> WorkanaClientSupport.confirmarEnvio(config, "p", "/f", resposta, "Bom dia", vazia,

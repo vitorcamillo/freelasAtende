@@ -381,7 +381,7 @@ class WorkanaClient {
             if (pagina.statusCode() < 400) return extrairMessageIndexData(pagina.body());
             inexistente &= pagina.statusCode() == 404 || pagina.statusCode() == 410;
         }
-        return inexistente ? objectMapper.createObjectNode() : null;
+        return inexistente ? objectMapper.readTree("{\"messages\":[]}") : null;
     }
 
     private List<String> urlsPaginaMensagens(WorkanaConversaContext contexto) {

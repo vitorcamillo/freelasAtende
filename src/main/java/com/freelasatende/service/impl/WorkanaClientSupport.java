@@ -65,7 +65,7 @@ final class WorkanaClientSupport {
             verificarEnvio(config, slug, formulario, resposta);
         } catch (MarketplaceAdapterException e) {
             if (e.getType() != MarketplaceAdapterErrorType.ENVIO_INCERTO || resposta.statusCode() >= 400
-                    || antes == null) throw e;
+                    || antes == null || !antes.path("messages").isArray()) throw e;
             try {
                 List<Long> anteriores = WorkanaInboxMapper.listarMensagens(null, antes).stream()
                     .map(MensagemConversa::getId).toList();
