@@ -3,6 +3,7 @@ package com.freelasatende.service.impl;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.freelasatende.config.WorkanaConfig;
+import com.freelasatende.model.dto.MensagemConversa;
 import com.freelasatende.model.enums.PlataformaFreela;
 import org.jsoup.Jsoup;
 
@@ -16,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 
 final class WorkanaClientSupport {
 
@@ -43,6 +45,26 @@ final class WorkanaClientSupport {
             }
         }
         throw FalhaDePost.incerto(PlataformaFreela.WORKANA);
+    }
+
+    /** Redirecionamento desconhecido nao prova falha: na duvida, vale a mensagem nova que aparece na conversa. */
+    static void confirmarEnvio(WorkanaConfig config, String slug, String formulario, HttpResponse<String> resposta,
+                               String texto, JsonNode antes, Callable<JsonNode> lerConversa) {
+        try {
+            verificarEnvio(config, slug, formulario, resposta);
+        } catch (MarketplaceAdapterException e) {
+            if (e.getType() != MarketplaceAdapterErrorType.ENVIO_INCERTO || resposta.statusCode() >= 400) throw e;
+            try {
+                List<Long> anteriores = WorkanaInboxMapper.listarMensagens(null, antes).stream()
+                    .map(MensagemConversa::getId).toList();
+                String enviado = Jsoup.parse(texto).text();
+                if (WorkanaInboxMapper.listarMensagens(null, lerConversa.call()).stream().anyMatch(m -> m.getId() != null
+                        && m.getEnviadaPorMim() && !anteriores.contains(m.getId()) && enviado.equals(m.getTexto()))) return;
+            } catch (Exception leitura) {
+                if (leitura instanceof InterruptedException) Thread.currentThread().interrupt();
+            }
+            throw e;
+        }
     }
 
     static Map<String, String> carregarCookies(WorkanaConfig config, ObjectMapper objectMapper) {

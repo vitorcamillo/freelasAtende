@@ -152,7 +152,9 @@ class WorkanaClient {
             post = true;
             HttpResponse<String> response = RespostaEnvio.semRedirecionamento(client())
                 .send(request, HttpResponse.BodyHandlers.ofString());
-            WorkanaClientSupport.verificarEnvio(config, slug, formUrl, response);
+            WorkanaConversaContext nova = new WorkanaConversaContext(null, null, null, slug, "", null, "", null, "", "");
+            WorkanaClientSupport.confirmarEnvio(config, slug, formUrl, response, mensagem,
+                objectMapper.createObjectNode(), () -> lerConversa(nova, cookies));
 
             if (response.statusCode() < 200 || response.statusCode() >= 400) {
                 MarketplaceAdapterErrorType tipoErro = tipoErroEnvio(response);
@@ -270,7 +272,8 @@ class WorkanaClient {
             post = true;
             HttpResponse<String> response = RespostaEnvio.semRedirecionamento(client())
                 .send(request, HttpResponse.BodyHandlers.ofString());
-            WorkanaClientSupport.verificarEnvio(config, contexto.slugProjeto(), contexto.inboxUrl(), response);
+            WorkanaClientSupport.confirmarEnvio(config, contexto.slugProjeto(), contexto.inboxUrl(), response, texto,
+                messageIndexData, () -> lerConversa(contexto, cookies));
             if (response.statusCode() < 200 || response.statusCode() >= 400) {
                 MarketplaceAdapterErrorType tipoErro = tipoErroEnvio(response);
                 throw new MarketplaceAdapterException(
@@ -367,6 +370,10 @@ class WorkanaClient {
             }
         }
         return ultimaResposta;
+    }
+
+    private JsonNode lerConversa(WorkanaConversaContext contexto, Map<String, String> cookies) throws Exception {
+        return extrairMessageIndexData(buscarPaginaMensagens(contexto, cookies, urlsPaginaMensagens(contexto)).body());
     }
 
     private List<String> urlsPaginaMensagens(WorkanaConversaContext contexto) {

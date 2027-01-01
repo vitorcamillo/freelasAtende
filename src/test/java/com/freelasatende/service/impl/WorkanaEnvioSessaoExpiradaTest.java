@@ -40,6 +40,54 @@ class WorkanaEnvioSessaoExpiradaTest {
     }
 
     @Test
+    void soMensagemNovaNaConversaConfirmaEnvioDuvidoso() throws Exception {
+        var config = new WorkanaConfig();
+        var vazia = new ObjectMapper().createObjectNode();
+        var minha = new ObjectMapper().readTree("{\"messages\":[{\"id\":7,\"classes\":\"self\",\"content\":\"Bom dia\"}]}");
+        var cliente = new ObjectMapper().readTree("{\"messages\":[{\"id\":7,\"classes\":\"other\",\"content\":\"Bom dia\"}]}");
+        HttpResponse<String> resposta = mock(HttpResponse.class);
+        when(resposta.statusCode()).thenReturn(302);
+        WorkanaClientSupport.confirmarEnvio(config, "p", "/f", resposta, "Bom  dia", vazia, () -> minha);
+        var casos = List.<org.junit.jupiter.api.function.Executable>of(
+            () -> WorkanaClientSupport.confirmarEnvio(config, "p", "/f", resposta, "Bom dia", minha, () -> minha),
+            () -> WorkanaClientSupport.confirmarEnvio(config, "p", "/f", resposta, "Bom dia", vazia, () -> cliente),
+            () -> WorkanaClientSupport.confirmarEnvio(config, "p", "/f", resposta, "Outra", vazia, () -> minha),
+            () -> WorkanaClientSupport.confirmarEnvio(config, "p", "/f", resposta, "Bom dia", vazia,
+                () -> { throw new java.io.IOException("leitura"); }));
+        for (var caso : casos) assertEquals(ENVIO_INCERTO, assertThrows(MarketplaceAdapterException.class, caso).getType());
+        when(resposta.statusCode()).thenReturn(500);
+        assertEquals(ENVIO_INCERTO, assertThrows(MarketplaceAdapterException.class, () -> WorkanaClientSupport
+            .confirmarEnvio(config, "p", "/f", resposta, "Bom dia", vazia, () -> minha)).getType());
+    }
+
+    @Test
+    void perguntaQueVoltaParaAPropriaRotaEConfirmadaPelaConversa(@org.junit.jupiter.api.io.TempDir java.nio.file.Path pasta)
+            throws Exception {
+        String rota = "/messages/index/projeto/worker";
+        var posts = new java.util.concurrent.atomic.AtomicInteger();
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/messages/bid/projeto/", e -> WorkanaClientTestSupport.responder(e, 200,
+            "<form action='" + rota + "'><textarea name='message[content]'></textarea></form>"));
+        server.createContext(rota, e -> {
+            posts.incrementAndGet();
+            e.getResponseHeaders().add("Location", rota);
+            WorkanaClientTestSupport.responder(e, 302, "ok");
+        });
+        server.createContext("/inbox/projeto/worker", e -> WorkanaClientTestSupport.responder(e, 200, "<inbox :initial='"
+            + "{\"messageIndexData\":{\"messages\":[{\"id\":7,\"classes\":\"self\",\"content\":\"Bom dia\"}]}}'></inbox>"));
+        server.start();
+        try {
+            var config = WorkanaClientTestSupport.configFor(server,
+                java.nio.file.Files.writeString(pasta.resolve("c.json"), "{\"s\":\"1\"}"));
+            config.setWorkerSlug("worker");
+            assertTrue(WorkanaClientTestSupport.client(config).enviarPergunta("projeto", "Bom dia"));
+            assertEquals(1, posts.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void diferenciaLoginTimeoutEFalhaDoFormulario() throws Exception {
         var config = new WorkanaConfig();
         var mapper = new ObjectMapper();
