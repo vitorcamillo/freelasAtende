@@ -30,7 +30,8 @@ final class ClassificadorTipoServico {
     /** "Landing page para aplicativo": o pedido e a pagina; o app so diz do que ela trata. */
     private static final Pattern PAGINA_SOBRE_APP = palavras(
         "(sites?|websites?|landing pages?|lading pages?|paginas?)(?: (?!e |com |ou |mais )[\\w-]+){0,3}?"
-            + " (?:para|de|do|sobre)(?: (?:o|um|meu|nosso|novo))* (?:aplicativos?|apps?)");
+            + " (?:para|de|do|sobre)(?: (?:o|um|meu|nosso|novo))* (?:aplicativos?|apps?)"
+            + "(?:(?: e | ou |, ?| ?/ ?| )(?:mobile|android|ios|flutter|react native))*");
     private static final Pattern CONVERSAO = palavras(
         "transformar|transformacao|converter|conversao|migrar|migracao|portar|virar|passar");
 

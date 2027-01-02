@@ -42,6 +42,12 @@ class ClassificadorTipoServicoTest {
         "Desenvolvimento de slot 5/3,Desenvolvimento de Games,site com erro,",
         "Nova landing page para aplicativo de representantes comerciais | Projeto,,,SITE",
         "Página moderna do nosso app,,,SITE",
+        "Landing page para aplicativo mobile,,,SITE",
+        "Landing page para app Android ou iOS,,,SITE",
+        "Site do app Android e iOS,,,SITE",
+        "Site para aplicativo Android/iOS,,,SITE",
+        "'Site para app Android, iOS',,,SITE",
+        "Site para aplicativo e automação,,,",
         "Site e aplicativo para clínica,,,",
         "Site com aplicativo,,,",
         "Site de vendas e app de entregas,,,",
@@ -69,6 +75,8 @@ class ClassificadorTipoServicoTest {
         "'',SITE",
         "Criar aplicativo para rastrear bugs,APLICATIVO",
         "Corrigir bug em aplicativo,AJUSTE",
+        "Landing page para aplicativo mobile,SITE",
+        "Site e aplicativo mobile,APLICATIVO",
         ",SITE"
     })
     void referencia(String titulo, TipoServico esperado) {
