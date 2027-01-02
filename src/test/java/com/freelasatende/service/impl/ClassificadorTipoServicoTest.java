@@ -39,7 +39,14 @@ class ClassificadorTipoServicoTest {
         "Criar aplicativo para rastrear bugs,,,",
         "Corrigir bug em aplicativo,,,AJUSTE",
         "Code review de segurança de um CRM,,,AJUSTE",
-        "Desenvolvimento de slot 5/3,Desenvolvimento de Games,site com erro,"
+        "Desenvolvimento de slot 5/3,Desenvolvimento de Games,site com erro,",
+        "Nova landing page para aplicativo de representantes comerciais | Projeto,,,SITE",
+        "Página moderna do nosso app,,,SITE",
+        "Site e aplicativo para clínica,,,",
+        "Site com aplicativo,,,",
+        "Site de vendas e app de entregas,,,",
+        "Transformar site para aplicativo,,,",
+        "Aplicativo para site de vendas,,,"
     })
     void classificaPorPalavraEPrioridade(String titulo, String subcategoria, String descricao,
                                          TipoServico esperado) {

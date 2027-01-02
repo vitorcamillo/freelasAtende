@@ -27,6 +27,13 @@ final class ClassificadorTipoServico {
     private static final Pattern SITE = palavras(
         "sites?|websites?|landing pages?|lading pages?|wordpress|paginas?|blog|loja virtual|e-commerce|institucional");
 
+    /** "Landing page para aplicativo": o pedido e a pagina; o app so diz do que ela trata. */
+    private static final Pattern PAGINA_SOBRE_APP = palavras(
+        "(sites?|websites?|landing pages?|lading pages?|paginas?)(?: (?!e |com |ou |mais )[\\w-]+){0,3}?"
+            + " (?:para|de|do|sobre)(?: (?:o|um|meu|nosso|novo))* (?:aplicativos?|apps?)");
+    private static final Pattern CONVERSAO = palavras(
+        "transformar|transformacao|converter|conversao|migrar|migracao|portar|virar|passar");
+
     private static final List<Pattern> SINAIS = List.of(
         palavras("painel|dashboard|area administrativa"),
         palavras("login|cadastro de usuarios?|area do cliente"),
@@ -72,7 +79,9 @@ final class ClassificadorTipoServico {
         return base;
     }
 
-    private static List<TipoServico> citados(String normalizado) {
+    private static List<TipoServico> citados(String titulo) {
+        String normalizado = CONVERSAO.matcher(titulo).find() ? titulo
+            : PAGINA_SOBRE_APP.matcher(titulo).replaceAll("$1");
         List<TipoServico> tipos = new ArrayList<>();
         if (APLICATIVO.matcher(normalizado).find()) tipos.add(TipoServico.APLICATIVO);
         if (AUTOMACAO.matcher(normalizado).find()) tipos.add(TipoServico.AUTOMACAO);
