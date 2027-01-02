@@ -59,6 +59,22 @@ class ScraperServiceImplLanceTest {
     }
 
     @Test
+    void saldoVemDoPainelMesmoSemMovimentoNoMes() throws Exception {
+        when(http.get(endsWith("/dashboard"), any())).thenReturn("<p><b>Conexões disponíveis:</b> 757</p>");
+        assertEquals(757, scraper.obterConexoesDisponiveis().getTotal());
+        verify(http, never()).get(endsWith("/connections/stock"), any());
+    }
+
+    @Test
+    void semSaldoNoPainelUsaOEstoqueDoMes() throws Exception {
+        when(http.get(endsWith("/dashboard"), any())).thenReturn("<h1>Dashboard</h1>");
+        when(http.get(endsWith("/connections/stock"), any())).thenReturn(
+            "<p>Total no Estoque 31/12/2026 1 conexão usada 758</p>", "<p>Nenhum registro no período informado.</p>");
+        assertEquals(758, scraper.obterConexoesDisponiveis().getTotal());
+        assertNull(scraper.obterConexoesDisponiveis().getTotal());
+    }
+
+    @Test
     void enviaPrazoEValorArredondado() throws Exception {
         when(http.get(any(), any())).thenReturn(NOVO, EXISTENTE);
         resposta("");

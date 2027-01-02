@@ -4,6 +4,8 @@ import com.freelasatende.model.dto.ConexoesDisponiveis;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -90,6 +92,19 @@ class FreelasApiUtilsTest {
         assertEquals(858, estoque.getTotal());
         assertEquals(300, estoque.getRenovaveis());
         assertEquals(558, estoque.getNaoExpiraveis());
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {"757, 757", "1.024, 1024", "0, 0", "'', null", "1.02, null", "'7,5', null"})
+    void saldoDoPainelVemDoNumeroDisponivel(String numero, Integer esperado) {
+        assertEquals(esperado, FreelasApiUtils.extractDashboardBalance("<p> <b>Conexões disponíveis:</b> " + numero
+            + " </p><p>247 conexões restantes de um total de 360. 510 conexões não expiráveis.</p>").getTotal());
+    }
+
+    @Test
+    void painelSemCartaoNaoTemSaldo() {
+        assertNull(FreelasApiUtils.extractDashboardBalance(null).getTotal());
+        assertNull(FreelasApiUtils.extractDashboardBalance("<p>510 conexões não expiráveis.</p>").getTotal());
     }
 
     private static final String HISTORICO = """

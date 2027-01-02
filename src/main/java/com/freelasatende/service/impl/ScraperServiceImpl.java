@@ -381,8 +381,9 @@ public class ScraperServiceImpl implements ScraperService {
     @Override
     public ConexoesDisponiveis obterConexoesDisponiveis() {
         try {
-            String html = fazerGet(urlBase() + "/connections/stock");
-            return FreelasApiUtils.extractConnectionStock(html);
+            var painel = FreelasApiUtils.extractDashboardBalance(fazerGet(urlBase() + "/dashboard"));
+            return painel.getTotal() != null ? painel
+                : FreelasApiUtils.extractConnectionStock(fazerGet(urlBase() + "/connections/stock"));
         } catch (Exception e) {
             log.error("Erro ao obter conexoes disponiveis: {}", e.getMessage());
             return ConexoesDisponiveis.builder().build();

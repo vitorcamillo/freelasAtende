@@ -29,6 +29,9 @@ public final class FreelasApiUtils {
     private static final Pattern TOTAL_PATTERN =
         Pattern.compile("(\\d+)\\s+conex(?:oes|ões)?\\s+(?:disponiveis|disponíveis)");
 
+    private static final Pattern SALDO_DO_PAINEL_PATTERN =
+        Pattern.compile("Conexões disponíveis:\\s*(\\d{1,3}(?:\\.\\d{3})+|\\d{1,9})(?![\\d.,]*\\d|\\s+conex)");
+
     // No texto sem marcacao, a proxima data ou a paginacao encerra o primeiro movimento.
     private static final Pattern MOVIMENTO_MAIS_NOVO_PATTERN = Pattern.compile(
         "total no estoque\\s+(\\d{2}/\\d{2}/\\d{4}.*?)(?=\\s(?:\\d{2}/\\d{2}/\\d{4}|pagina(?:cao)?|1 2 3)\\b|$)");
@@ -87,6 +90,14 @@ public final class FreelasApiUtils {
             return false;
         }
         return loggedPersonId != null && loggedPersonId.equals(messagePersonId);
+    }
+
+    /** Saldo do painel: aparece sempre, ao contrario do estoque, que so lista os movimentos do mes atual. */
+    public static ConexoesDisponiveis extractDashboardBalance(String html) {
+        Matcher saldo = SALDO_DO_PAINEL_PATTERN.matcher(html == null ? "" : Jsoup.parse(html).text());
+        return ConexoesDisponiveis.builder()
+            .total(saldo.find() ? Integer.valueOf(saldo.group(1).replace(".", "")) : null)
+            .build();
     }
 
     public static ConexoesDisponiveis extractConnectionStock(String html) {
